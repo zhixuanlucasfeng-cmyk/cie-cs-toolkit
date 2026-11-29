@@ -777,8 +777,8 @@
     display:flex; align-items:center; gap:var(--s2);
     font-weight:600; font-size:13.5px; color:var(--text-primary); margin-bottom:var(--s2);
   }
-  /* A pause bar, not a blinking light: the heading already says it is
-     waiting, so the mark only has to be recognisable at a glance. */
+  .ask-head label { white-space:pre-wrap; overflow-wrap:anywhere; }
+  /* A pause mark for the pending INPUT. */
   .ask-dot {
     width:9px; height:11px; flex-shrink:0;
     border-left:3px solid var(--warning); border-right:3px solid var(--warning);
@@ -1366,11 +1366,10 @@
             <div class="ide-side-body">
               <div class="inspector-panel is-active" id="dpanel-output" role="tabpanel" aria-labelledby="dtab-output" tabindex="0">
                 <form class="ask" id="ide-ask" hidden>
-                  <div class="ask-head"><span class="ask-dot" aria-hidden="true"></span> Program waiting for input</div>
+                  <div class="ask-head"><span class="ask-dot" aria-hidden="true"></span><label for="ide-ask-value" id="ide-ask-prompt">Program waiting for input</label></div>
                   <div class="ask-what"><code id="ide-ask-what">INPUT</code></div>
                   <div class="ask-row">
-                    <label class="sr-only" for="ide-ask-value">Value to send to the program</label>
-                    <input id="ide-ask-value" class="control" autocomplete="off" spellcheck="false">
+                    <input id="ide-ask-value" class="control" autocomplete="off" spellcheck="false" aria-describedby="ide-ask-what">
                     <button class="btn primary" type="submit" id="ide-ask-send">Enter</button>
                   </div>
                   <p class="ask-err" id="ide-ask-err" role="alert" hidden></p>
@@ -14209,8 +14208,8 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     ideSync();
     if (ideRun && ideRun.waiting) {
       ideBusy(false);
-      ideAsk(ideRun.waiting);
       ideTab('output');
+      ideAsk(ideRun.waiting);
       ideStatus(`Waiting for a value for ${ideRun.waiting.label} — line ${ideRun.waiting.line}.`);
       return 'waiting';
     }
@@ -14256,6 +14255,8 @@ SELECT name, score FROM Students WHERE score >= 90;`;
       askErr.hidden = true;
       return;
     }
+    const prompt = ideSteps.at(-1)?.out;
+    $('ide-ask-prompt').textContent = prompt?.trim() ? prompt : 'Program waiting for input';
     askWhat.textContent = `Line ${req.line}:  INPUT ${req.label}` +
       (req.dtype ? `   (${req.dtype})` : '');
     askErr.hidden = true;

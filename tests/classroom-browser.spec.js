@@ -28,6 +28,40 @@ test('function INPUT accepts correction and resumes; function trace is visible',
   await page.getByRole('tab',{name:'Trace',exact:true}).click();
   await expect(page.locator('#ide-trace')).toContainText('Value');
 });
+test('interactive INPUT shows the preceding OUTPUT next to the answer field', async ({page}) => {
+  await page.goto('/');
+  await page.locator('#ide-src').fill([
+    'DECLARE Participant : STRING',
+    'DECLARE Height : REAL',
+    'DECLARE Answer : STRING',
+    'OUTPUT "What is your name?"',
+    'INPUT Participant',
+    'OUTPUT Participant, ", what is your height in cm?"',
+    'INPUT Height',
+    'INPUT Answer',
+    'OUTPUT "Recorded."'
+  ].join('\n'));
+  await page.locator('#ide-inputs').fill('');
+  await page.getByRole('button',{name:'Run',exact:true}).click();
+  const heading = page.locator('#ide-ask .ask-head');
+  const answer = page.locator('#ide-ask-value');
+  await expect(heading).toHaveText('What is your name?');
+  await expect(answer).toBeFocused();
+  await answer.fill('<Alex>');
+  await answer.press('Enter');
+  await expect(heading).toHaveText('<Alex>, what is your height in cm?');
+  await answer.fill('tall');
+  await answer.press('Enter');
+  await expect(page.locator('#ide-ask-err')).toBeVisible();
+  await expect(heading).toHaveText('<Alex>, what is your height in cm?');
+  await answer.fill('180');
+  await answer.press('Enter');
+  await expect(heading).toHaveText('Program waiting for input');
+  await answer.fill('Y');
+  await answer.press('Enter');
+  await expect(page.locator('#ide-ask')).toBeHidden();
+  await expect(page.locator('#ide-output')).toHaveText('What is your name?\n<Alex>, what is your height in cm?\nRecorded.');
+});
 for (const [label, width, height] of [['MacBook',1440,900],['Windows',1366,768],['iPad landscape',1180,820],['iPad portrait',820,1180],['phone',390,844]]) {
   test(`logic workspace fits ${label} and works with keyboard or touch`, async ({page}, testInfo) => {
     await page.setViewportSize({width,height});
