@@ -539,6 +539,17 @@
     margin-bottom:var(--s2);
   }
   .diagnosis p { margin:var(--s1) 0 0; font-size:13px; color:var(--text-secondary); }
+  .answer-review { margin-top:var(--s3); border-top:1px solid var(--border); padding-top:var(--s3); overflow-wrap:anywhere; }
+  .answer-review h3 { margin:0 0 var(--s2); }
+  .answer-review p, .mistake-entry p { margin:var(--s2) 0; }
+  .answer-review details, .mistake-entry details { margin-top:var(--s3); }
+  .answer-review summary, .mistake-entry summary { cursor:pointer; }
+  .answer-review textarea { margin-top:var(--s1); resize:vertical; }
+  .mistake-entry { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:var(--s2) var(--s4); padding:var(--s3) 0; border-top:1px solid var(--border); overflow-wrap:anywhere; }
+  .mistake-entry h3 { margin:0; }
+  .mistake-entry .btn { align-self:start; }
+  .mistake-note { white-space:pre-wrap; }
+  @media(max-width:560px) { .mistake-entry { grid-template-columns:1fr; justify-items:start; } }
   .mark-total { display:flex; justify-content:space-between; align-items:baseline; padding-top:var(--s3); font-family:var(--font-mono); }
   .mark-total b { font-size:20px; font-family:var(--font-display); }
 
@@ -1611,6 +1622,23 @@ OUTPUT Total</code></pre>
               <div id="q-answer"></div>
               <div class="btn-row" id="q-actions"></div>
               <p class="status" id="q-status" role="status" aria-live="polite"></p>
+              <section class="answer-review" id="q-review" aria-labelledby="q-review-heading" hidden>
+                <h3 id="q-review-heading" tabindex="-1">Review this answer</h3>
+                <div id="q-review-content"></div>
+                <details id="q-review-note" hidden>
+                  <summary>Write a reflection</summary>
+                  <form id="q-reflection-form">
+                    <label class="field-label" for="q-reflection">What will you change?</label>
+                    <textarea class="control" id="q-reflection" maxlength="500" rows="3"></textarea>
+                    <div class="btn-row"><button class="btn" type="submit">Save reflection</button></div>
+                    <p class="status" id="q-reflection-status" role="status"></p>
+                  </form>
+                </details>
+                <div class="btn-row" id="q-review-actions">
+                  <button class="btn" type="button" id="q-review-edit">Edit answer</button>
+                  <a href="/progress" data-route="progress" id="q-review-link">View mistakes in Progress</a>
+                </div>
+              </section>
             </div>
           </div>
         </div>
@@ -1961,13 +1989,13 @@ OUTPUT Total</code></pre>
         <h1 id="prog-h">Progress</h1>
         <p id="prog-sub"></p>
       </div>
+      <section class="panel" aria-labelledby="prog-review-heading">
+        <div class="panel-head"><h2 id="prog-review-heading">Mistakes and review</h2></div>
+        <div class="panel-body"><div id="prog-reviews"></div></div>
+      </section>
       <div class="panel">
         <div class="panel-head"><h2>Evidence by topic</h2></div>
         <div class="panel-body"><div class="topic-map" id="prog-topics"></div></div>
-      </div>
-      <div class="panel">
-        <div class="panel-head"><h2>Review queue</h2></div>
-        <div class="panel-body"><div id="prog-reviews"></div></div>
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Every attempt</h2></div>
@@ -5091,7 +5119,7 @@ function markOutput(q, text) {
 }
 
 function markTruth(q, text) {
-  const got = String(text == null ? '' : text).toUpperCase()
+  const got = Array.isArray(text) ? text.join('') : String(text == null ? '' : text).toUpperCase()
     .replace(/TRUE/g, '1').replace(/FALSE/g, '0')
     .replace(/T/g, '1').replace(/F/g, '0').replace(/[^01]/g, '');
   const want = q.answer;
@@ -5348,7 +5376,9 @@ const MISCONCEPTION_LABELS = {
   'trace':'A value in the trace table was wrong',
   'output-prediction':'The predicted output was wrong',
   'boolean':'A row of the truth table was wrong',
-  'gave-up':'The answer was revealed'
+  'gave-up':'The answer was revealed',
+  'incorrect-logic':'The answer did not match',
+  'incomplete':'No answer was submitted'
 };
 function misconceptionLabel(tag) {
   const rule = DIAGNOSIS_RULES.find(r => r.id === tag);
@@ -6894,6 +6924,14 @@ function createStore(backend, opts) {
       write();
       return entry;
     },
+    saveReflection(attemptId, text) {
+      const d = active();
+      const entry = d && d.attempts.find(a => a.attemptId === attemptId);
+      if (!entry || !attemptId) return false;
+      entry.reflection = text.trim().slice(0, 500);
+      entry.reflectedAt = Date.now();
+      return write();
+    },
     topicProgress(code) { const d = active(); return topicProgressOf(d, code); },
     allTopicProgress() {
       const d = active();
@@ -7085,11 +7123,20 @@ function createStore(backend, opts) {
         } else {
           // Same course: keep both sets of attempts, without duplicating any.
           const mine = s.profiles[id];
-          const seen = new Set(mine.attempts.map(a => a.timestamp + '|' + (a.questionId || '') + '|' + (a.kind || '')));
+          const keyFor = a => a.attemptId || (a.timestamp + '|' + (a.questionId || '') + '|' + (a.kind || ''));
+          const seen = new Map(mine.attempts.map(a => [keyFor(a), a]));
           let added = 0;
           src.attempts.forEach(a => {
-            const key = a.timestamp + '|' + (a.questionId || '') + '|' + (a.kind || '');
-            if (!seen.has(key)) { mine.attempts.push(Object.assign({}, a, { profileId:id })); seen.add(key); added++; }
+            const key = keyFor(a), existing = seen.get(key);
+            if (!existing) {
+              const entry = Object.assign({}, a, { profileId:id });
+              mine.attempts.push(entry);
+              seen.set(key, entry);
+              added++;
+            } else if (Number(a.reflectedAt) > (Number(existing.reflectedAt) || 0)) {
+              existing.reflection = a.reflection;
+              existing.reflectedAt = a.reflectedAt;
+            }
           });
           mine.attempts.sort((a, b) => a.timestamp - b.timestamp);
           rebuildDerived(mine);
@@ -7157,6 +7204,7 @@ function scheduleReview(data, attempt) {
   const existing = data.reviews[attempt.questionId];
   if (attempt.correct && !attempt.revealed) {
     if (!existing) return;                       // never wrong, so nothing to review
+    if (existing.history.at(-1)?.correct && attempt.timestamp < existing.dueAt) return;
     const box = Math.min(existing.box + 1, REVIEW_DAYS.length - 1);
     existing.history.push({ at: attempt.timestamp, correct:true });
     if (box >= REVIEW_DAYS.length - 1 && existing.box >= REVIEW_DAYS.length - 1) {
@@ -7171,7 +7219,7 @@ function scheduleReview(data, attempt) {
   const reason = (attempt.misconceptions && attempt.misconceptions[0]) || attempt.status || 'incorrect';
   if (existing) {
     existing.box = 0;
-    existing.reason = reason;
+    if (attempt.status !== 'shown-answer') existing.reason = reason;
     existing.dueAt = attempt.timestamp + REVIEW_DAYS[0] * DAY_MS;
     existing.history.push({ at: attempt.timestamp, correct:false });
   } else {
@@ -12021,10 +12069,20 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
   function attemptsTable(list) {
     return '<table><thead><tr><th>When</th><th>Question</th><th>Topic</th><th>Result</th><th class="n">Marks</th></tr></thead><tbody>' +
       list.map(a => `<tr><td>${esc(new Date(a.timestamp).toLocaleString())}</td>` +
-        `<td>${esc(a.questionId || a.kind || '—')}</td><td>${esc(a.topicId || '—')}</td>` +
-        `<td style="color:var(--${a.correct ? 'success' : 'danger'})">${a.correct ? '✓ correct' : '✗ ' + esc(a.status || 'incorrect')}</td>` +
+        `<td>${esc(attemptQuestionName(a))}</td><td>${esc(a.topicId || '—')}</td>` +
+        `<td>${a.status === 'shown-answer' ? 'Answer shown' :
+          (a.correct ? 'Correct' : 'Incorrect') + (a.revealed ? ' with answer shown' : '')}` +
+        (!a.correct && (a.reviewFeedback || a.reflection) ? '<details><summary>Feedback and reflection</summary>' +
+          `<p>${esc(mistakeText(a))}</p>` +
+          (a.reflection ? `<p class="mistake-note">${esc(a.reflection)}</p>` : '') + '</details>' : '') + '</td>' +
         `<td class="n">${a.marksAvailable ? a.marksAwarded + '/' + a.marksAvailable : '—'}</td></tr>`).join('') +
       '</tbody></table>';
+  }
+
+  function attemptQuestionName(a) {
+    const question = questionById(a.questionId);
+    if (question) return question.prompt;
+    return ({ trace:'Trace table', output:'Predict the output', truth:'Truth table' })[a.kind] || a.questionId || 'Question';
   }
 
   /* ============================================================
@@ -12032,8 +12090,21 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
      ============================================================ */
   let session = null;
   let item = null;              // the question on screen
-  let attemptsOnItem = 0, itemStart = 0, marked = false, lastSubmission = null;
+  let attemptsOnItem = 0, itemStart = 0, lastSubmission = null, lastMark = null, reflectionAttempt = null;
   const sessionKey = i => (i.type === 'gen' ? i.kind + ':' + i.seed : i.id);
+
+  function reviewItem(id, topicId) {
+    const syllabus = store.getProfile().syllabusId;
+    const q = questionById(id);
+    if (q && topicsOf(syllabus).some(t => t.code === q.topicId)) {
+      return { type:'bank', id:q.id, topicId:q.topicId };
+    }
+    const match = /^(trace|output|truth):(\d{1,10})$/.exec(id);
+    if (match && +match[2] <= 0xffffffff && topicsOf(syllabus).some(t => t.code === topicId)) {
+      return { type:'gen', kind:match[1], seed:+match[2], topicId };
+    }
+    return null;
+  }
 
   function buildSession(opts) {
     const profile = store.getProfile();
@@ -12041,9 +12112,8 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
     const items = [];
     const addBank = q => items.push({ type:'bank', id:q.id, topicId:q.topicId });
 
-    if (opts.review) {
-      store.dueReviews().forEach(r => { if (questionById(r.questionId)) addBank(questionById(r.questionId)); });
-    }
+    if (opts.retryItem) return [opts.retryItem];
+    if (opts.review) return store.dueReviews().map(r => reviewItem(r.questionId, r.topicId)).filter(Boolean).slice(0, 8);
     if (opts.topicId) {
       const bank = questionsForTopic(opts.topicId);
       bank.forEach(addBank);
@@ -12085,17 +12155,22 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
 
   function startSession(opts) {
     const items = buildSession(opts || {});
-    if (!items.length) { toast('No questions for that topic yet'); go('progress'); return; }
-    session = { items, index:0, startedAt:Date.now(),
-                label: opts.diagnostic ? 'Diagnostic' : opts.review ? 'Review session' : (opts.topicId ? 'Topic practice' : 'Mixed practice'),
-                topicId: opts.topicId || null, diagnostic: !!opts.diagnostic, revealed:[] };
+    if (!items.length) { toast(opts.review ? 'No reviews due right now' : 'No questions for that topic yet'); go('progress'); return; }
+    const review = !!(opts.retryItem || opts.review);
+    const saved = store.getSession();
+    const returnSession = review && saved ? (saved.review ? saved.returnSession : saved) : null;
+    session = { id:crypto.randomUUID(), items, index:0, startedAt:Date.now(),
+                label: opts.diagnostic ? 'Diagnostic' : review ? 'Review session' : (opts.topicId ? 'Topic practice' : 'Mixed practice'),
+                topicId: opts.topicId || null, diagnostic: !!opts.diagnostic, revealed:[], review, returnSession };
     store.setSession(session);
     loadItem();
   }
 
   function loadItem() {
     const it = session.items[session.index];
-    attemptsOnItem = 0; marked = false; itemStart = Date.now(); lastSubmission = null;
+    attemptsOnItem = 0; lastMark = null; itemStart = Date.now(); lastSubmission = null;
+    $('q-review').hidden = true;
+    reflectionAttempt = null;
     item = it.type === 'shared'
       ? { kind:'code', q: session.sharedQuestion, topicId: null }
       : it.type === 'bank'
@@ -12104,6 +12179,11 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
     renderSessionBar();
     renderItem();
     clearInspector();
+    if (session.review) {
+      const mistake = store.attempts().findLast(a =>
+        a.questionId === sessionKey(it) && !a.correct && a.status !== 'shown-answer');
+      if (mistake) renderAnswerReview(mistake, null, true);
+    }
   }
 
   function renderSessionBar() {
@@ -12271,39 +12351,111 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
   function record(correct, extra) {
     // A shared question was not written against a syllabus, so however well it
     // is answered it cannot stand as evidence on a topic.
-    if (session.noRecord) { marked = true; return; }
-    const revealed = session.revealed.includes(sessionKey(session.items[session.index]));
+    if (session.noRecord) return null;
+    const questionId = sessionKey(session.items[session.index]);
+    const cutoff = Date.now() - DAY_MS;
+    const revealed = session.revealed.includes(questionId) || store.attempts().some(a =>
+      a.questionId === questionId && a.status === 'shown-answer' && a.timestamp > cutoff);
     const entry = Object.assign({
-      questionId: item.kind === 'code' ? item.q.id : null,
+      attemptId: crypto.randomUUID(),
+      sessionId: session.id,
+      questionId,
       topicId: item.topicId, kind: item.kind, correct, revealed,
       durationMs: Date.now() - itemStart
     }, extra || {});
-    store.recordAttempt(entry);
+    const saved = store.recordAttempt(entry);
     flagStoreError();
-    marked = true;
     renderRail();
+    return saved;
   }
+
+  function completeCheck(correct, feedback, next, result) {
+    const id = sessionKey(session.items[session.index]);
+    const prior = !session.noRecord && store.attempts().findLast(a => a.questionId === id &&
+      !a.correct && a.status !== 'shown-answer');
+    const entry = record(correct, Object.assign({}, result, correct ? {} : {
+      reviewFeedback: feedback.slice(0, 600), reviewNext: next.slice(0, 400)
+    }));
+    lastMark = correct;
+    const current = entry || Object.assign({ correct, reviewFeedback:feedback, reviewNext:next,
+      revealed:session.revealed.includes(id) }, result);
+    renderAnswerReview(current, prior, false);
+    say('q-status', correct && current.revealed ? 'Correct with the answer shown.' : feedback, correct ? 'ok' : 'err');
+    if (correct) offerNext();
+    else {
+      $('btn-q-next').textContent = session.index < session.items.length - 1 ? 'Next question' : 'Finish session';
+      $('btn-q-next').classList.remove('primary');
+    }
+  }
+
+  function markPair(a) {
+    return a && Number.isFinite(a.marksAwarded) && a.marksAvailable > 0
+      ? `${a.marksAwarded}/${a.marksAvailable}` : '';
+  }
+
+  function mistakeText(a) {
+    return a.reviewFeedback || misconceptionLabel(a.misconceptions?.[0] || a.status || 'incorrect-logic');
+  }
+
+  function renderAnswerReview(entry, prior, reviewing) {
+    const points = markPair(entry);
+    const corrected = entry.correct && !entry.revealed && !!prior;
+    const previous = markPair(prior);
+    const nextReview = corrected && store.reviews()[entry.questionId];
+    $('q-review-content').innerHTML = entry.correct
+      ? `<p><b>${entry.revealed ? 'Correct with answer shown' : corrected ? 'Corrected' : 'Correct'}</b>` +
+          (points ? ` · ${corrected && previous ? esc(previous) + ' → ' : ''}${esc(points)}` : '') + '</p>' +
+          (entry.revealed ? '<p>Try again in a later review to check if you can do it on your own.</p>' :
+            nextReview ? `<p>Next review ${esc(new Date(nextReview.dueAt).toLocaleDateString())}. Try it again from memory.</p>` : '')
+      : `<p><b>${reviewing ? 'On your last attempt' : 'What went wrong'}</b>${points ? ' · ' + esc(points) : ''}</p>` +
+          `<p>${esc(mistakeText(entry))}</p>` +
+          `<p><b>Try this next</b><br>${esc(entry.reviewNext || 'Work through the example one line at a time, then try again.')}</p>`;
+    reflectionAttempt = !entry.correct && entry.attemptId ? entry.attemptId : null;
+    $('q-review-note').hidden = !reflectionAttempt;
+    const priorNote = !entry.correct && !entry.reflectedAt && entry.questionId
+      ? store.attempts().findLast(a => a.questionId === entry.questionId && a.reflectedAt) : null;
+    $('q-reflection').value = entry.reflection ?? priorNote?.reflection ?? '';
+    $('q-review-note').open = !!$('q-reflection').value;
+    say('q-reflection-status', '');
+    $('q-review-edit').hidden = entry.correct;
+    $('q-review-link').hidden = session.noRecord;
+    $('q-review-actions').hidden = entry.correct && session.noRecord;
+    $('q-review').hidden = false;
+    if (!reviewing && !entry.correct) $('q-review-heading').focus();
+  }
+
+  $('q-review-edit').addEventListener('click', () => {
+    const editor = $('q-answer').querySelector('.is-wrong.cell') ||
+      $('q-answer').querySelector('textarea, input');
+    editor?.focus();
+  });
+
+  $('q-reflection-form').addEventListener('submit', ev => {
+    ev.preventDefault();
+    if (!reflectionAttempt) return;
+    const saved = store.saveReflection(reflectionAttempt, $('q-reflection').value);
+    say('q-reflection-status', saved ? 'Reflection saved.' : 'Reflection could not be saved.', saved ? 'ok' : 'err');
+    flagStoreError();
+  });
 
   function checkCode() {
     const res = gradeSubmission(item.q, $('q-code').value);
     renderMarks(res);
-    record(res.status === 'correct', {
+    const advice = res.diagnosis[0]?.advice ||
+      (res.status === 'incomplete' ? 'Start by writing the first instruction the question asks for.' :
+        res.status === 'syntax-error' ? 'Fix the indicated line and check again.' :
+        res.status === 'missing-construct' ? 'Use the structure named in the feedback, then run the worked example.' :
+        res.status === 'runtime-error' ? 'Step through the worked example and inspect the variables on the line that stops.' :
+        'Check each branch with the worked example and an input like the failing case.');
+    completeCheck(res.status === 'correct', res.feedback, advice, {
       marksAwarded:res.marksAwarded, marksAvailable:res.marksAvailable,
       status:res.status, misconceptions:res.misconceptions
     });
-    say('q-status', res.feedback, res.status === 'correct' ? 'ok' : 'err');
     showInspector('feedback');
-    if (res.status === 'correct') offerNext();
   }
 
   function renderMarks(res) {
     $('feedback-empty').hidden = true;
-    const next = res.status === 'correct'
-      ? 'Move on to the next question.'
-      : res.status === 'syntax-error' ? 'Fix the line the message names, then check again.'
-      : res.status === 'missing-construct' ? 'Rewrite it using the structure the question asks for.'
-      : res.status === 'runtime-error' ? 'Run it with the worked example inputs to see where it stops.'
-      : 'Take the failing case named above and trace your program by hand for it.';
     const diagnosis = (res.diagnosis || []).map(d =>
       `<div class="diagnosis"><b>${esc(d.label)}</b><p>${esc(d.advice)}</p></div>`).join('');
     $('mark-breakdown').innerHTML =
@@ -12315,9 +12467,8 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
         `<span class="sr-only">${b.passed ? 'awarded' : 'not awarded'}</span></div>`).join('') +
       `<div class="mark-total"><span>Total</span><b>${res.marksAwarded} / ${res.marksAvailable}</b></div>` +
       `<p style="margin-top:12px">${esc(res.feedback)}</p>` +
-      `<p><b>Test cases passed:</b> ${res.passedCases} of ${res.totalCases}</p>` +
-      (diagnosis ? '<h3 style="margin:16px 0 8px">What this looks like</h3>' + diagnosis : '') +
-      `<p><b>Next step:</b> ${esc(next)}</p>`;
+      (res.totalCases ? `<p><b>Test cases passed:</b> ${res.passedCases} of ${res.totalCases}</p>` : '') +
+      (diagnosis ? '<h3 style="margin:16px 0 8px">What this looks like</h3>' + diagnosis : '');
   }
 
   function checkTrace() {
@@ -12333,52 +12484,73 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
     $('q-answer').querySelectorAll('input').forEach(el => {
       const key = el.dataset.r + '/' + (el.dataset.f === 'output' ? 'OUTPUT' : el.dataset.v);
       const wrong = bad.has(key);
+      el.setAttribute('aria-invalid', String(wrong));
       el.classList.toggle('is-wrong', wrong);
       el.classList.toggle('is-right', !wrong);
       el.parentElement.classList.add('marked');
       el.parentElement.classList.toggle('is-wrong', wrong);
       el.parentElement.classList.toggle('is-right', !wrong);
     });
-    record(m.ok, { marksAwarded:m.correct, marksAvailable:m.total,
-                   status: m.ok ? 'correct' : 'incorrect-logic',
-                   misconceptions: m.ok ? [] : ['trace'] });
-    say('q-status', m.ok
-      ? `All ${m.total} cells correct.`
-      : `${m.correct} of ${m.total} cells correct. First mistake: row ${m.firstWrong.row}, column ${m.firstWrong.col} — you wrote "${m.firstWrong.got}", it should be "${m.firstWrong.want}". Anything after a wrong cell usually follows from it.`,
-      m.ok ? 'ok' : 'err');
-    if (m.ok) offerNext();
+    const wrong = m.firstWrong;
+    const feedback = m.ok ? `All ${m.total} cells correct.`
+      : `Row ${wrong.row}, line ${q.steps[wrong.row - 1].line}, ${wrong.col}: you entered ${shownValue(wrong.got)}; expected ${shownValue(wrong.want)}.`;
+    completeCheck(m.ok, feedback, 'Start at the first marked cell. Recalculate it from the previous row, then trace the lines that follow.', {
+      marksAwarded:m.correct, marksAvailable:m.total,
+      status:m.ok ? 'correct' : 'incorrect-logic', misconceptions:m.ok ? [] : ['trace']
+    });
   }
+
+  const shownValue = value => value === '' || value === undefined || value === '?'
+    ? 'a blank' : `“${String(value).slice(0, 140)}”`;
 
   function checkOutput() {
     const m = markOutput(item.q, $('q-out').value);
-    record(m.ok, { marksAwarded:m.ok ? 1 : 0, marksAvailable:1,
-                   status:m.ok ? 'correct' : 'incorrect-logic', misconceptions:m.ok ? [] : ['output-prediction'] });
-    say('q-status', m.ok ? 'Correct.' : `Not right yet — you wrote "${m.got}". Try stepping through it in the Pseudocode Lab.`, m.ok ? 'ok' : 'err');
-    if (m.ok) offerNext();
+    const got = m.got ? m.got.split(',') : [];
+    const want = m.want ? pqCleanList(m.want).split(',') : [];
+    const mismatch = got.findIndex((value, i) => value !== want[i]);
+    const first = mismatch < 0 ? got.length : mismatch;
+    const difference = first >= want.length ? `There is an extra value at output ${first + 1}: ${shownValue(got[first])}.`
+      : `Output ${first + 1}: you entered ${shownValue(got[first])}; expected ${shownValue(want[first])}.`;
+    completeCheck(m.ok, m.ok ? 'The outputs are in the correct order.' : difference,
+      'Step through the code and write down a value only when an OUTPUT line runs.', {
+        marksAwarded:m.ok ? 1 : 0, marksAvailable:1,
+        status:m.ok ? 'correct' : 'incorrect-logic', misconceptions:m.ok ? [] : ['output-prediction']
+      });
   }
 
   function checkTruth() {
-    const bits = [];
-    $('q-answer').querySelectorAll('input').forEach(el => bits.push(el.value.trim() === '' ? '?' : el.value.trim()));
-    const m = markTruth(item.q, bits.join(''));
-    $('q-answer').querySelectorAll('input').forEach((el, i) => {
+    const inputs = [...$('q-answer').querySelectorAll('input')];
+    const bits = inputs.map(el => {
+      const value = el.value.trim();
+      if (/^(1|t|true)$/i.test(value)) return '1';
+      if (/^(0|f|false)$/i.test(value)) return '0';
+      return '?';
+    });
+    const m = markTruth(item.q, bits);
+    inputs.forEach((el, i) => {
       const ok = m.got[i] === m.want[i];
+      el.setAttribute('aria-invalid', String(!ok));
       el.classList.toggle('is-wrong', !ok); el.classList.toggle('is-right', ok);
       el.parentElement.classList.add('marked');
       el.parentElement.classList.toggle('is-wrong', !ok);
       el.parentElement.classList.toggle('is-right', ok);
     });
-    record(m.ok, { marksAwarded:m.correct, marksAvailable:m.total,
-                   status:m.ok ? 'correct' : 'incorrect-logic', misconceptions:m.ok ? [] : ['boolean'] });
-    say('q-status', m.ok ? `All ${m.total} rows correct.` : `${m.correct} of ${m.total} rows correct.`, m.ok ? 'ok' : 'err');
-    if (m.ok) offerNext();
+    const first = bits.findIndex((bit, i) => bit !== m.want[i]);
+    const feedback = m.ok ? `All ${m.total} rows correct.` :
+      `Row ${first + 1}: you entered ${shownValue(inputs[first].value.trim())}; expected ${m.want[first]}.`;
+    completeCheck(m.ok, feedback, 'Evaluate that row from the innermost brackets out. Write each intermediate result before the final value.', {
+      marksAwarded:m.correct, marksAvailable:m.total,
+      status:m.ok ? 'correct' : 'incorrect-logic', misconceptions:m.ok ? [] : ['boolean']
+    });
   }
 
   function showAnswer() {
     const key = sessionKey(session.items[session.index]);
-    if (!session.revealed.includes(key)) session.revealed.push(key);
-    store.setSession(session);
-    if (!marked) record(false, { status:'shown-answer', misconceptions:['gave-up'] });
+    if (!session.revealed.includes(key)) {
+      session.revealed.push(key);
+      store.setSession(session);
+      if (lastMark !== true) record(false, { status:'shown-answer', misconceptions:['gave-up'] });
+    }
     if (item.kind === 'code') {
       $('q-code').value = item.q.solution;
       say('q-status', 'One correct answer. Yours can look different and still be right — ' + item.q.explanation, 'warn');
@@ -12387,6 +12559,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
         const s = item.q.steps[Number(el.dataset.r)];
         el.value = el.dataset.f === 'output' ? (s.out || '') : (s.vars[el.dataset.v] || '');
         el.classList.remove('is-wrong', 'is-right');
+        el.removeAttribute('aria-invalid');
         el.parentElement.classList.remove('marked', 'is-wrong', 'is-right');
       });
       say('q-status', 'This is the worked answer.', 'warn');
@@ -12397,6 +12570,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
       $('q-answer').querySelectorAll('input').forEach((el, i) => {
         el.value = item.q.answer[i];
         el.classList.remove('is-wrong', 'is-right');
+        el.removeAttribute('aria-invalid');
         el.parentElement.classList.remove('marked', 'is-wrong', 'is-right');
       });
       say('q-status', 'This is the answer.', 'warn');
@@ -12410,8 +12584,10 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
   }
   function nextItem() {
     if (session.index >= session.items.length - 1) {
-      const done = store.attempts().filter(a => a.timestamp >= session.startedAt);
-      const right = done.filter(a => a.correct).length;
+      const done = store.attempts().filter(a =>
+        session.id ? a.sessionId === session.id : a.timestamp >= session.startedAt);
+      const latest = new Map(done.filter(a => a.questionId && !a.revealed).map(a => [a.questionId, a]));
+      const right = [...latest.values()].filter(a => a.correct).length;
       if (session.diagnostic && done.length) {
         store.recordDiagnostic({
           correct: right, total: session.items.length,
@@ -12419,19 +12595,26 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
         });
         flagStoreError();
       }
-      session = null;
-      store.clearSession();
+      closePracticeSession();
       go('progress');
-      toast(`Session finished — ${right} of ${done.length} correct`);
+      toast(`Session finished — ${right} of ${latest.size} attempted questions correct without showing the answer`);
       return;
     }
     session.index++;
     store.setSession(session);
     loadItem();
   }
+  function closePracticeSession() {
+    const saved = session.returnSession;
+    session = null;
+    if (saved) store.setSession(saved);
+    else store.clearSession();
+    flagStoreError();
+  }
   $('btn-end-session').addEventListener('click', () => {
     if (!confirmRestart()) return;
-    session = null; store.clearSession(); go('ide');
+    closePracticeSession();
+    go('ide');
   });
 
   /* ---------- Inspector ---------- */
@@ -12513,19 +12696,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
         `<span class="pill ${EVIDENCE_CLASS[p.evidence]}">${esc(p.evidence)}</span></div>`;
     }).join('');
 
-    const due = store.dueReviews();
-    const all = Object.keys(store.reviews());
-    $('prog-reviews').innerHTML = all.length
-      ? '<div class="scroll-x"><table><thead><tr><th>Question</th><th>Why</th><th>Due</th></tr></thead><tbody>' +
-        all.map(id => {
-          const r = store.reviews()[id];
-          const isDue = r.dueAt <= Date.now();
-          return `<tr><td>${esc(id)}</td><td>${esc(misconceptionLabel(r.reason))}</td>` +
-            `<td style="color:var(--${isDue ? 'danger' : 'text-secondary'})">${isDue ? 'now' : new Date(r.dueAt).toLocaleDateString()}</td></tr>`;
-        }).join('') + '</tbody></table></div>' +
-        (due.length ? `<div class="btn-row"><button class="btn primary" id="btn-do-review">Review ${due.length} now</button></div>` : '')
-      : '<p class="empty">Nothing in the review queue. Questions arrive here by themselves when you get one wrong.</p>';
-    if ($('btn-do-review')) $('btn-do-review').onclick = () => go('practice', { fresh:true, review:true });
+    renderMistakes(attempts);
 
     $('prog-attempts').innerHTML = attempts.length
       ? attemptsTable(attempts.slice().reverse())
@@ -12541,6 +12712,54 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
       '</ul>' +
       '<p>Marks on a written program come from running it against hidden test cases, not from comparing one output. A program that prints the right answer without computing it fails, by design.</p>';
   }
+
+  function renderMistakes(attempts) {
+    const records = new Map();
+    for (const a of attempts) {
+      if (!a.questionId) continue;
+      const row = records.get(a.questionId) || {};
+      if (!a.correct && a.status !== 'shown-answer') row.mistake = a;
+      if (a.reflectedAt) row.reflection = a.reflection;
+      if (!a.correct || !a.revealed) row.latest = a;
+      records.set(a.questionId, row);
+    }
+    const reviews = store.reviews();
+    const due = store.dueReviews().filter(r => reviewItem(r.questionId, r.topicId));
+    const rows = [...records.values()].filter(row => row.mistake)
+      .sort((a, b) => Number(a.latest.correct) - Number(b.latest.correct) ||
+        b.latest.timestamp - a.latest.timestamp);
+    const cards = rows.map(({mistake, latest, reflection}) => {
+      const id = mistake.questionId, review = reviews[id];
+      const isDue = !!review && review.dueAt <= Date.now();
+      const corrected = latest.correct;
+      const canRetry = (!corrected || isDue) && reviewItem(id, mistake.topicId);
+      const oldMarks = markPair(mistake), newMarks = markPair(latest);
+      const score = oldMarks ? (corrected && newMarks ? oldMarks + ' → ' + newMarks : oldMarks) : '';
+      const status = corrected ? 'Corrected' : 'Needs a retry';
+      return `<article class="mistake-entry"><div><h3>${esc(attemptQuestionName(mistake))}</h3>` +
+        `<p><b>${status}</b>${score ? ' · ' + esc(score) : ''}</p>` +
+        (review ? `<p class="hint">${isDue ? 'Review due now' :
+          'Next review ' + esc(new Date(review.dueAt).toLocaleDateString())}</p>` : '') +
+        '<details><summary>Feedback and reflection</summary>' +
+        `<p>${esc(mistakeText(mistake))}</p>` +
+        (mistake.reviewNext ? `<p><b>Try this next</b><br>${esc(mistake.reviewNext)}</p>` : '') +
+        (reflection ? `<p class="mistake-note"><b>Your reflection</b><br>${esc(reflection)}</p>` : '') +
+        '</details></div>' +
+        (canRetry ? `<button class="btn" data-retry="${esc(id)}" data-topic="${esc(mistake.topicId || '')}">Retry question</button>` : '') +
+        '</article>';
+    }).join('');
+    $('prog-reviews').innerHTML = (due.length
+      ? '<div class="btn-row"><button class="btn primary" id="btn-do-review">Review due questions</button></div>' : '') +
+      (cards || '<p class="empty">Incorrect answers appear here with feedback and a way to try again.</p>');
+  }
+
+  $('prog-reviews').addEventListener('click', ev => {
+    if (ev.target.closest('#btn-do-review')) { go('practice', { fresh:true, review:true }); return; }
+    const button = ev.target.closest('[data-retry]');
+    if (!button) return;
+    const retryItem = reviewItem(button.dataset.retry, button.dataset.topic);
+    if (retryItem) go('practice', { fresh:true, retryItem });
+  });
 
   $('btn-export-json').addEventListener('click', () => {
     download('dryrun-progress.json', store.exportJSON(), 'application/json');

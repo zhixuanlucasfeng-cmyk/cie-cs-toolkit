@@ -5,13 +5,33 @@ const vm = require('node:vm');
 const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
 const context = { module:{exports:{}}, console };
 vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], context);
-const { runProgram, createRun } = context.module.exports;
+const { runProgram, createRun, createStore, memoryBackend } = context.module.exports;
 for (const sample of require('./classroom-programs.cjs')) {
   test(sample.name, () => {
     const result = runProgram(sample.code, sample.inputs || '');
     assert.equal(result.env.output.join('\n'), sample.output);
   });
 }
+test('backup merge keeps the latest reflection and the original marks exactly once', () => {
+  const original = createStore(memoryBackend());
+  original.setProfile({ qualification:'0478', syllabusId:'0478-2026-2028', examYear:2027, level:'IGCSE' });
+  original.recordAttempt({ attemptId:'first', questionId:'trace:42', topicId:'0478.7',
+    kind:'trace', correct:false, marksAwarded:2, marksAvailable:4, reviewFeedback:'Check row 2.' });
+  const earlyBackup = original.exportJSON();
+  assert.equal(original.saveReflection('first', 'Recalculate the loop counter.'), true);
+  const backupWithNote = original.exportJSON();
+  const restored = createStore(memoryBackend());
+  assert.equal(restored.importJSON(earlyBackup).ok, true);
+  assert.equal(restored.importJSON(backupWithNote).ok, true);
+  assert.equal(restored.importJSON(earlyBackup).ok, true);
+  const [entry] = restored.attempts();
+  assert.equal(restored.attempts().length, 1);
+  assert.equal(entry.marksAwarded, 2);
+  assert.equal(entry.reflection, 'Recalculate the loop counter.');
+  assert.equal(entry.reviewFeedback, 'Check row 2.');
+  assert.equal(restored.reviews()['trace:42'].topicId, '0478.7');
+  assert.equal(restored.exportAnonymised().includes(entry.reflection), false);
+});
 test('interactive INPUT inside a function suspends and resumes without losing execution', () => {
   const sample = require('./classroom-programs.cjs').find(s => s.name === 'function reads input');
   const run = createRun(sample.code, '', {interactive:true});
