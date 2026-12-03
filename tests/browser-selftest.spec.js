@@ -335,3 +335,17 @@ test('anonymous return counts are optional and count each browser once per Dubai
   await expect(page.locator('#view-ide')).toBeVisible();
   expect(sent).toHaveLength(2);
 });
+
+test('the editor is not a keyboard trap: Tab indents, Escape then Tab leaves', async ({ page }) => {
+  await page.goto('/#/ide');
+  const editor = page.getByLabel('Pseudocode editor. Click a line number to set a breakpoint.');
+  await editor.fill('');
+  await editor.focus();
+  await page.keyboard.press('Tab');
+  await expect(editor).toHaveValue('    ');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  await expect(editor).not.toBeFocused();
+  await expect(editor).toHaveValue('    ');
+});

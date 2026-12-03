@@ -686,6 +686,8 @@
     background:transparent; color:transparent; caret-color:var(--accent-strong);
     outline:none; overflow:auto;
   }
+  /* The textarea is see-through, so the ring goes on its wrapper (WCAG 2.4.7). */
+  .ide-code:has(textarea:focus-visible) { outline:2px solid var(--accent-strong); outline-offset:2px; }
   .ide-code textarea::selection { background:var(--select); color:transparent; }
   .ide-cur {
     position:absolute; left:0; right:0; height:21px; background:var(--accent-wash);
@@ -1376,7 +1378,8 @@
                 <div class="ide-cur" id="ide-cur" aria-hidden="true"></div>
                 <div class="ide-ac" id="ide-ac" role="listbox" aria-label="Suggestions" hidden></div>
                 <label class="sr-only" for="ide-src">Pseudocode editor. Click a line number to set a breakpoint.</label>
-                <textarea id="ide-src" spellcheck="false" wrap="off" autocapitalize="off"
+                <span class="sr-only" id="ide-src-keys">Tab indents. Press Escape, then Tab, to leave the editor.</span>
+                <textarea id="ide-src" aria-describedby="ide-src-keys" spellcheck="false" wrap="off" autocapitalize="off"
                           autocomplete="off" autocorrect="off"></textarea>
               </div>
             </div>
@@ -1578,7 +1581,7 @@ OUTPUT Total</code></pre>
 
         <div class="data-notice" id="onboard-data">
           <h2>Where your work is kept</h2>
-          <p>Your answers and progress stay in this browser. They are not sent to analytics, no account is required, and no one else can see your work — including us.</p>
+          <p>Your answers and progress stay in this browser. They are not sent to analytics, no account is required, and we never see your work. Anyone who uses this same browser can, so on a shared or school computer, use Settings → Erase everything when you finish.</p>
           <p><b>That also means:</b> clearing your browser data, using private browsing, or moving to another device will remove your progress unless you export it first.</p>
           <div class="btn-row">
             <button class="btn" id="btn-onboard-import">Restore a backup</button>
@@ -14709,6 +14712,8 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   }
 
   /* ---- typing: auto-indent and block pairing ---- */
+  let ideTabEscapes = false;
+  ideSrc.addEventListener('blur', () => { ideTabEscapes = false; });
   ideSrc.addEventListener('keydown', ev => {
     const val = ideSrc.value, pos = ideSrc.selectionStart;
 
@@ -14722,11 +14727,15 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     // Ctrl+Space asks for the list even when it closed itself.
     if ((ev.ctrlKey || ev.metaKey) && ev.key === ' ') { ev.preventDefault(); ideAcShow(); return; }
 
+    // Escape, then Tab, leaves the editor (WCAG 2.1.2: no keyboard trap).
+    if (ev.key === 'Escape') { ideTabEscapes = true; return; }
     if (ev.key === 'Tab') {
+      if (ideTabEscapes) { ideTabEscapes = false; return; }   // browser moves focus
       ev.preventDefault();
       document.execCommand('insertText', false, '    ');
       return;
     }
+    ideTabEscapes = false;
     if (ev.key === 'Enter') {
       const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
       const line = val.slice(lineStart, pos);
@@ -14996,13 +15005,22 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   });
   // Left and right move between files, the way tabs behave everywhere else.
   $('ide-tabs').addEventListener('keydown', ev => {
+    // Delete closes the focused file tab, so closing does not need a mouse.
+    if (ev.key === 'Delete' && ev.target.closest('.ide-tab-pick')) {
+      ev.preventDefault();
+      ideCloseFile(ev.target.closest('.ide-tab-pick').getAttribute('data-id'));
+      const el = $('ide-tabs').querySelector('.ide-tab-pick[aria-selected="true"]');
+      if (el) el.focus();
+      return;
+    }
     if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
     const at = ideFiles.files.findIndex(f => f.id === ideFiles.activeId);
     const to = ideFiles.files[at + (ev.key === 'ArrowRight' ? 1 : -1)];
     if (!to) return;
     ev.preventDefault();
     ideSwitchTo(to.id);
-    const el = $('ide-tabs').querySelector('.ide-tab[aria-selected="true"]');
+    // aria-selected sits on the inner button, not the wrapper span.
+    const el = $('ide-tabs').querySelector('.ide-tab-pick[aria-selected="true"]');
     if (el) el.focus();
   });
 
