@@ -98,3 +98,33 @@ test('editing an expression never leaves a stale circuit or stale table active',
   await page.getByLabel('Expression',{exact:true}).press('Enter');
   await expect(page.locator('#logic-output')).toHaveText('Q = 1');
 });
+
+test('portrait editor restores Midnight and brings Run output into view', async ({ page }) => {
+  await page.setViewportSize({ width:320, height:700 });
+  await page.emulateMedia({ colorScheme:'light' });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.setItem('dryrun.theme', 'light'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.locator('#ide-src').fill('OUTPUT "Ready"');
+  await page.getByRole('button', {name:'Run',exact:true}).click();
+  await expect(page.locator('#ide-output')).toHaveText('Ready');
+  await expect(page.locator('#ide-output')).toBeInViewport();
+  await expect(page.getByRole('tab', {name:'Problems',exact:true})).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test('portrait tablet uses the whole editor width and stacks the circuit over its truth table', async ({ page }) => {
+  await page.setViewportSize({ width:1024, height:1366 });
+  await page.goto('/');
+  const menu = page.getByRole('button', {name:'Open navigation'});
+  await expect(menu).toBeVisible();
+  await expect(page.locator('#rail')).toBeHidden();
+  expect((await page.locator('#ide-src').boundingBox()).width).toBeGreaterThan(900);
+  await menu.click();
+  await page.getByRole('link', {name:'Logic',exact:true}).click();
+  const diagram = await page.locator('#circ-out').boundingBox();
+  const table = await page.locator('#tt-out').boundingBox();
+  expect(table.y).toBeGreaterThan(diagram.y + diagram.height);
+  expect(diagram.width).toBeGreaterThan(990);
+});

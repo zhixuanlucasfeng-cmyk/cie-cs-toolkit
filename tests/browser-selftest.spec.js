@@ -90,16 +90,15 @@ test('the retired dashboard route opens the editor and course setup sits below t
 test('students can choose a readable editor colour theme', async ({ page }) => {
   await page.emulateMedia({ reducedMotion:'reduce' });
   await page.goto('/#/settings');
-  // Paper is the default for a new visitor; a chosen palette survives a reload.
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
-  await expect(page.locator('#btn-theme')).toHaveText('Paper');
-  await page.getByRole('button', { name:'Midnight theme' }).click();
-  await page.reload();
-  await expect(page.locator('#btn-theme')).toHaveText('Midnight');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('#btn-theme')).toHaveText('Midnight');
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#15181d');
+  expect(await page.evaluate(() => localStorage.getItem('dryrun.theme'))).toBeNull();
   await page.getByRole('button', { name:'Paper theme' }).click();
   await page.reload();
   await expect(page.locator('#btn-theme')).toHaveText('Paper');
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.+/);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#faf9f6');
 
   const themes = page.getByRole('group', { name:'Colour theme' }).getByRole('button');
   await expect(themes).toHaveCount(6);
