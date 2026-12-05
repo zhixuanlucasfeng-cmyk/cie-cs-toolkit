@@ -1341,6 +1341,7 @@
     <!-- ================= IDE ================= -->
     <section class="view" id="view-ide" aria-labelledby="ide-h">
       <h1 class="sr-only" id="ide-h">Cambridge Pseudocode Online IDE</h1>
+      <p class="hint">Write Cambridge-style pseudocode and press <strong>Run</strong> to see the output. Use <strong>Step</strong> to follow the program one line at a time.</p>
       <div class="ide">
         <div class="ide-bar">
           <div class="ide-file">
@@ -1357,6 +1358,7 @@
           </div>
           <div class="ide-actions ide-right">
             <button class="btn ghost" id="ide-examples">Examples</button>
+            <button class="btn ghost" id="ide-quick-example">Open a starter example</button>
             <button class="btn ghost" id="ide-send">Send to trace lab</button>
             <button class="btn" id="ide-study" title="Practice questions, marked against hidden tests">Study mode</button>
           </div>
@@ -1428,11 +1430,11 @@
 
       <section class="seo-guide" aria-labelledby="pseudocode-guide-h">
         <h2 id="pseudocode-guide-h">Run Cambridge pseudocode online</h2>
-        <p>DryRun is a free pseudocode editor for Cambridge IGCSE Computer Science 0478 and AS &amp; A Level 9618 practice. Write a program above, press Run, or use Step to follow its execution. The Variables and Trace panels help you see how values change.</p>
+        <p>DryRun is a free pseudocode editor for Cambridge IGCSE Computer Science 0478 and AS &amp; A Level 9618 practice. The Variables and Trace panels show how values change as your program runs.</p>
         <h3>What is pseudocode?</h3>
         <p>Pseudocode (sometimes written “pseudo code”) describes an algorithm using readable instructions. Cambridge uses conventions such as DECLARE, INPUT, OUTPUT, IF and WHILE. This editor implements a learning subset of those conventions; it is an independent revision tool, not a compiler or mark scheme provided by Cambridge.</p>
         <h3>Try a short program</h3>
-        <pre><code>DECLARE Total : INTEGER
+        <pre><code id="ide-starter-code">DECLARE Total : INTEGER
 Total ← 2 + 3
 OUTPUT Total</code></pre>
         <p>Paste this example into the editor and press Run to output 5. Use ← (or type &lt;-) to assign a value; = compares values in a condition. They have different meanings, even when the editor offers a lenient warning.</p>
@@ -1690,8 +1692,8 @@ OUTPUT Total</code></pre>
     <!-- ================= Pseudocode Lab ================= -->
     <section class="view" id="view-lab-pseudocode" aria-labelledby="lab-h">
       <div class="page-head">
-        <h1 id="lab-h">Convert</h1>
-        <p>Turn one representation into another. Nothing here is marked.</p>
+        <h1 id="lab-h">Pseudocode trace tables and flowcharts</h1>
+        <p>Turn Cambridge-style pseudocode into a trace table or build a flowchart from an algorithm. Use Code → table to follow changes to your variables.</p>
       </div>
 
       <div class="inspector-tabs" role="tablist" aria-label="Pseudocode tools" style="border:1px solid var(--border);border-radius:var(--radius-lg);margin-bottom:16px;background:var(--surface)">
@@ -15010,6 +15012,11 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   $('ide-study').addEventListener('click', () => go(store.getProfile() ? 'practice' : 'onboarding'));
   $('ide-send').addEventListener('click', () => {
     go('lab-pseudocode');
+  });
+  $('ide-quick-example').addEventListener('click', () => {
+    if (!ideNewFile('Starter example', $('ide-starter-code').textContent)) return;
+    $('ide-inputs').value = '';
+    ideReset(); idePaint(); ideCheck(); ideSave();
   });
   $('ide-examples').addEventListener('click', () => {
     const examples = [...ROUTINE_EXAMPLES, ...EXAMPLES];
