@@ -4,7 +4,7 @@ test('clean URLs preserve editing state, history and per-page metadata',async ({
   await page.locator('#ide-src').fill('OUTPUT "Saved SEO test"');
   await page.locator('#rail-nav').getByRole('link',{name:'SQL',exact:true}).click();
   await expect(page).toHaveURL(/\/sql$/);
-  await expect(page).toHaveTitle('SQL Practice Online: DDL & DML Editor | DryRun');
+  await expect(page).toHaveTitle('SQL Dry Run Online: Practise DDL & DML Queries | DryRun');
   await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href','https://dryruncs.com/sql');
   await page.goBack();
   await expect(page.locator('#view-ide')).toHaveClass(/is-active/);
