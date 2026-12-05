@@ -297,3 +297,41 @@ test('a student can convert pseudocode directly into a trace table', async ({ pa
   await expect(trace).toContainText('5');
   await expect(page.locator('#code-trace-status')).toHaveClass(/ok/);
 });
+
+test('anonymous return counts are optional and count each browser once per Dubai day', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-05T19:50:00Z'));
+  const sent = [];
+  await page.context().route('**/api/return-visit', async route => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({status:204});
+  });
+
+  await page.goto('/settings');
+  const share = page.getByRole('checkbox', {name:'Share anonymous visit counts', exact:true});
+  await expect(share).not.toBeChecked();
+  expect(sent).toEqual([]);
+  await share.check();
+  await expect.poll(() => sent).toEqual([{kind:'new', day:'2026-12-05'}]);
+
+  await page.reload();
+  await expect(share).toBeChecked();
+  await page.goto('/logic');
+  await expect(page.locator('#circ-out svg')).toBeVisible();
+  expect(sent).toHaveLength(1);
+
+  await page.clock.setFixedTime(new Date('2026-12-05T20:01:00Z'));
+  await page.goto('/');
+  await expect.poll(() => sent).toEqual([
+    {kind:'new', day:'2026-12-05'},
+    {kind:'returning', day:'2026-12-06'}
+  ]);
+
+  await page.goto('/settings');
+  await share.uncheck();
+  await page.clock.setFixedTime(new Date('2026-12-06T20:01:00Z'));
+  await page.reload();
+  await expect(share).not.toBeChecked();
+  await page.goto('/');
+  await expect(page.locator('#view-ide')).toBeVisible();
+  expect(sent).toHaveLength(2);
+});

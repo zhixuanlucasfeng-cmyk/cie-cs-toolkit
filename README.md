@@ -1,6 +1,8 @@
 # DryRun — Computer Science Reasoning Lab
 
-A reasoning workbench for Cambridge Computer Science (IGCSE 0478 and AS & A Level 9618). One self-contained HTML file: no framework, no build step, no dependencies. The learning tools work offline and nothing you type is sent to analytics. The deployed site makes a small, cookie-free request to Vercel Web Analytics for anonymous aggregate traffic counts.
+A reasoning workbench for Cambridge Computer Science (IGCSE 0478 and AS & A Level 9618). The learning tools are self-contained in one HTML file and use no frontend framework. The learning tools work offline and nothing you type is sent to analytics. The deployed site uses Vercel Web Analytics for aggregate traffic. Visitors can also opt in to first-visit and return counts in Settings. This stores only a preference and a date in the browser. The private Vercel Blob store holds two daily totals, with no visitor identifiers.
+
+For a Dubai calendar day, run `vercel env run -e production -- node scripts/report-return-visits.mjs YYYY-MM-DD` from the linked project. The date defaults to yesterday in Dubai. These counts cover opted-in browsers from the release onward. A browser that changes or loses local storage will be measured again as a first visit.
 
 Signing in is **optional and switched off by default**; it unlocks no feature and only copies your own progress between your own devices. See [docs/sync-setup.md](docs/sync-setup.md).
 

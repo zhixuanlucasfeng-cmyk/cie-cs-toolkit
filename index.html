@@ -2123,6 +2123,17 @@ OUTPUT Total</code></pre>
           </div>
         </div>
       </div>
+      <div class="panel" id="return-counts-panel" hidden>
+        <div class="panel-head"><h2>Anonymous visit counts</h2></div>
+        <div class="panel-body">
+          <label class="ask-mode">
+            <input id="share-visit-counts" type="checkbox" aria-describedby="return-counts-info">
+            <span>Share anonymous visit counts</span>
+          </label>
+          <p id="return-counts-info" class="hint">This browser remembers its last counted visit date.
+            Once a day, DryRun adds one to the first-visit or return total. You can turn this off here.</p>
+        </div>
+      </div>
       <div class="panel">
         <div class="panel-head"><h2>Who is using this browser</h2></div>
         <div class="panel-body">
@@ -2188,6 +2199,10 @@ OUTPUT Total</code></pre>
             <b>Vercel Web Analytics</b> to count anonymous visits and show broad statistics such as
             pages viewed, country, referrer, device and browser. It does not receive your code,
             answers, progress, feedback or keystrokes.</p>
+          <p><b>Anonymous visit counts are optional.</b> If you turn them on in Settings,
+            this browser keeps the date of its last counted visit. DryRun sends the current day
+            and whether the browser has been counted before. Our private Vercel storage keeps
+            only the daily totals. Turning this off clears the saved date from this browser.</p>
           <p id="privacy-sync" hidden><b>Unless you sign in.</b> Signing in is optional and nothing asks you to.
             If you do, your progress record is copied to the sync server so your other devices can read it, and your
             email address is stored so the sign-in link can reach you. Nothing else is sent: no browsing, no keystrokes,
@@ -2232,6 +2247,7 @@ OUTPUT Total</code></pre>
 
 <footer class="legal">
   <nav aria-label="Explore DryRun"><a href="/" data-route="ide">Cambridge pseudocode editor</a> · <a href="/pseudocode-tools" data-route="lab-pseudocode">Trace tables &amp; flowcharts</a> · <a href="/sql" data-route="lab-sql">SQL practice</a> · <a href="/logic" data-route="lab-logic">Boolean logic</a> · <a href="/features" data-route="welcome">Features</a> · <a href="/about" data-route="about">About &amp; privacy</a></nav>
+  <p><a href="/settings" data-route="settings">Manage anonymous visit counts</a></p>
   <p class="feedback-line">Found a bug, or want a question added? <a href="https://github.com/zhixuanlucasfeng-cmyk/cie-cs-toolkit/issues/new" target="_blank" rel="noopener">Tell me here</a> — it is read by a person.</p>
   <p><b>Independent learning resource — not endorsed by Cambridge International Education.</b></p>
   <p>Cambridge International Education is not affiliated with this project and does not endorse it. "Cambridge", the syllabus codes and any related marks belong to their owners and are used here only to say which courses this resource is aimed at. Every question is original, written against publicly listed syllabus content; no past-paper material is reproduced.</p>
@@ -15085,5 +15101,67 @@ Deploy to Vercel:
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
+<script>
+  (() => {
+    if (!['dryruncs.com', '127.0.0.1'].includes(location.hostname) ||
+        new URLSearchParams(location.search).has('selftest') ||
+        navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
+
+    const preference = 'dryrun.returnCounts.enabled';
+    const lastCounted = 'dryrun.returnCounts.lastDay';
+    const share = document.getElementById('share-visit-counts');
+
+    try {
+      share.checked = localStorage.getItem(preference) === 'yes';
+    } catch { return; }
+    document.getElementById('return-counts-panel').hidden = false;
+
+    function record() {
+      if (document.hidden || !navigator.onLine) return;
+      try {
+        if (localStorage.getItem(preference) !== 'yes') return;
+        const day = new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const previous = localStorage.getItem(lastCounted);
+        if (previous === day) return;
+        localStorage.setItem(lastCounted, day);
+        fetch('/api/return-visit', {
+          method:'POST',
+          credentials:'omit',
+          referrerPolicy:'origin',
+          keepalive:true,
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({kind:previous ? 'returning' : 'new', day})
+        }).catch(() => {});
+      } catch { /* The learning tools work when storage or networking is blocked. */ }
+    }
+
+    function countIfEnabled() {
+      if (navigator.locks) navigator.locks.request(lastCounted, record).catch(() => {});
+      else record();
+    }
+
+    share.addEventListener('change', () => {
+      try {
+        if (share.checked) {
+          localStorage.setItem(preference, 'yes');
+          countIfEnabled();
+        } else {
+          localStorage.removeItem(preference);
+          localStorage.removeItem(lastCounted);
+        }
+      } catch { share.checked = false; }
+    });
+    window.addEventListener('storage', event => {
+      if (event.key === preference || event.key === null) {
+        share.checked = localStorage.getItem(preference) === 'yes';
+      }
+    });
+    document.addEventListener('visibilitychange', countIfEnabled);
+    window.addEventListener('pageshow', countIfEnabled);
+    window.addEventListener('online', countIfEnabled);
+    countIfEnabled();
+  })();
+</script>
+
 </body>
 </html>
