@@ -22,7 +22,7 @@
 <meta name="twitter:image" content="https://dryruncs.com/og.png">
 <meta name="twitter:image:alt" content="A DryRun mark breakdown: a hard-coded answer scoring 1 out of 5, with the failing hidden test case named.">
 <meta name="google-site-verification" content="xyGja-e4b7dkq6hH_Eg9-HxuZWaJa1ZhnNCLmGXh_Cw">
-<script id="seo-pages" type="application/json">{"ide":{"path":"/","title":"Dry Run Pseudocode Online: Cambridge Compiler & IDE | DryRun","description":"Dry run code online: run Cambridge pseudocode, step line by line and see every variable in a trace table. Free for IGCSE 0478 and A Level 9618, no sign-up.","label":"Editor","index":true,"teaches":["Cambridge pseudocode","Algorithm design","Trace tables"]},"welcome":{"path":"/features","title":"Computer Science Practice for IGCSE & A Level | DryRun","description":"Explore DryRun: Cambridge pseudocode practice, hidden test cases, trace tables, flowcharts, SQL and Boolean logic. Learn how students and teachers can use it.","label":"Features","index":true,"teaches":["Computer science","Algorithm design"]},"lab-pseudocode":{"path":"/pseudocode-tools","title":"Trace Table Generator: Dry Run Pseudocode & Flowcharts | DryRun","description":"Turn pseudocode into a trace table, build a flowchart and convert structured English into Cambridge pseudocode. Explore each step in your browser.","label":"Convert","index":true,"teaches":["Trace tables","Flowcharts","Structured English"]},"lab-logic":{"path":"/logic","title":"Truth Table Generator & Logic Circuits | DryRun","description":"Practise Boolean logic with truth tables and logic circuits. Enter an expression and explore input combinations for Cambridge Computer Science revision.","label":"Logic","index":true,"teaches":["Boolean logic","Truth tables","Logic circuits"]},"lab-sql":{"path":"/sql","title":"SQL Dry Run Online: Practise DDL & DML Queries | DryRun","description":"Dry run SQL in a browser sandbox: run CREATE TABLE, INSERT, SELECT, UPDATE and DELETE, then see the tables and query results. No server or sign-up needed.","label":"SQL","index":true,"teaches":["SQL","DDL","DML"]},"about":{"path":"/about","title":"About DryRun: Privacy & Independent Learning | DryRun","description":"How DryRun stores your work, uses anonymous analytics and supports Computer Science practice. An independent resource, not endorsed by Cambridge.","label":"About & privacy","index":true},"onboarding":{"path":"/onboarding","title":"Choose Your Computer Science Course | DryRun","description":"Choose your course and exam year for personalised practice on this device.","label":"Choose course","index":false},"practice":{"path":"/practice","title":"Your Computer Science Practice Session | DryRun","description":"Practise questions and review feedback for your selected Computer Science course.","label":"Practice","index":false},"progress":{"path":"/progress","title":"Your Learning Progress | DryRun","description":"Review your locally stored practice history and export learning evidence.","label":"Progress","index":false},"settings":{"path":"/settings","title":"Settings & Local Backups | DryRun","description":"Manage your course, colour theme and local learning backups.","label":"Settings","index":false}}</script>
+<script id="seo-pages" type="application/json">{"ide":{"path":"/","title":"Dry Run Pseudocode Online: Cambridge Compiler & IDE | DryRun","description":"Dry run code online: run Cambridge pseudocode, step line by line and see every variable in a trace table. Free for IGCSE 0478 and A Level 9618, no sign-up.","label":"Editor","index":true,"teaches":["Cambridge pseudocode","Algorithm design","Trace tables"]},"welcome":{"path":"/features","title":"Computer Science Practice for IGCSE & A Level | DryRun","description":"Explore DryRun: Cambridge pseudocode practice, hidden test cases, trace tables, flowcharts, SQL and Boolean logic. Learn how students and teachers can use it.","label":"Features","index":true,"teaches":["Computer science","Algorithm design"]},"lab-pseudocode":{"path":"/pseudocode-tools","title":"Trace Table Generator: Dry Run Pseudocode & Flowcharts | DryRun","description":"Turn pseudocode into a trace table, build a flowchart and convert structured English into Cambridge pseudocode. Explore each step in your browser.","label":"Convert","index":true,"teaches":["Trace tables","Flowcharts","Structured English"]},"lab-logic":{"path":"/logic","title":"Truth Table Generator & Logic Circuits | DryRun","description":"Practise Boolean logic with truth tables and logic circuits. Enter an expression and explore input combinations for Cambridge Computer Science revision.","label":"Logic","index":true,"teaches":["Boolean logic","Truth tables","Logic circuits"]},"lab-sql":{"path":"/sql","title":"SQL Dry Run Online: Practise DDL & DML Queries | DryRun","description":"Dry run SQL in a browser sandbox: run CREATE TABLE, INSERT, SELECT, UPDATE and DELETE, then see the tables and query results. No server or sign-up needed.","label":"SQL","index":true,"teaches":["SQL","DDL","DML"]},"lab-assembly":{"path":"/assembly","title":"Cambridge 9618 Assembly Language Simulator | DryRun","description":"Run and step through Cambridge AS Level assembly code. Inspect ACC, IX, memory, ASCII output and the trace table in your browser.","label":"Assembly","index":true,"teaches":["Assembly language","Addressing modes","Bit manipulation"]},"about":{"path":"/about","title":"About DryRun: Privacy & Independent Learning | DryRun","description":"How DryRun stores your work, uses anonymous analytics and supports Computer Science practice. An independent resource, not endorsed by Cambridge.","label":"About & privacy","index":true},"onboarding":{"path":"/onboarding","title":"Choose Your Computer Science Course | DryRun","description":"Choose your course and exam year for personalised practice on this device.","label":"Choose course","index":false},"practice":{"path":"/practice","title":"Your Computer Science Practice Session | DryRun","description":"Practise questions and review feedback for your selected Computer Science course.","label":"Practice","index":false},"progress":{"path":"/progress","title":"Your Learning Progress | DryRun","description":"Review your locally stored practice history and export learning evidence.","label":"Progress","index":false},"settings":{"path":"/settings","title":"Settings & Local Backups | DryRun","description":"Manage your course, colour theme and local learning backups.","label":"Settings","index":false}}</script>
 <meta name="twitter:title" content="Dry Run Pseudocode Online: Cambridge Compiler &amp; IDE | DryRun">
 <meta name="twitter:description" content="Run Cambridge pseudocode and explore trace tables in your browser.">
 <meta name="theme-color" content="#15181d">
@@ -405,7 +405,9 @@
     min-height:38px;
   }
   textarea.control { resize:vertical; }
-  textarea.sql-source { min-height:390px; resize:vertical; }
+  textarea.sql-source, textarea.asm-source { min-height:390px; resize:vertical; }
+  .asm-trace { overflow:auto; max-height:26rem; }
+  .asm-output { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
   .sql-layout table { width:auto; min-width:100%; }
   input.control:hover, textarea.control:hover, select.control:hover { border-color:var(--border-strong); }
   input.control:focus, textarea.control:focus, select.control:focus { border-color:var(--accent); outline:none; box-shadow:0 0 0 2px var(--accent-wash); }
@@ -1072,7 +1074,7 @@
     .inspector-tabs button { flex:0 0 auto; white-space:nowrap; padding-inline:var(--s3); }
 
     .editor textarea { min-height:clamp(220px, 42svh, 450px); max-height:60svh; font-size:16px; }
-    textarea.sql-source { min-height:clamp(240px, 44svh, 440px); }
+    textarea.sql-source, textarea.asm-source { min-height:clamp(240px, 44svh, 440px); }
     #demo-code, #eng, #flow-in { min-height:180px; }
 
     /* The question toolbar and the sticky bar were offering the same actions.
@@ -1438,7 +1440,7 @@
 Total ← 2 + 3
 OUTPUT Total</code></pre>
         <p>Paste this example into the editor and press Run to output 5. Use ← (or type &lt;-) to assign a value; = compares values in a condition. They have different meanings, even when the editor offers a lenient warning.</p>
-        <p>Next, <a href="/pseudocode-tools" data-route="lab-pseudocode">build a trace table or flowchart</a>, <a href="/sql" data-route="lab-sql">practise SQL</a>, or <a href="/features" data-route="welcome">explore the learning tools</a>. Your saved editor work stays in this browser; export important work before clearing browser data.</p>
+        <p>Next, <a href="/pseudocode-tools" data-route="lab-pseudocode">build a trace table or flowchart</a>, <a href="/sql" data-route="lab-sql">practise SQL</a>, <a href="/assembly" data-route="lab-assembly">run assembly code</a>, or <a href="/features" data-route="welcome">explore the learning tools</a>. Your saved editor work stays in this browser; export important work before clearing browser data.</p>
       </section>
     </section>
 
@@ -2003,6 +2005,75 @@ OUTPUT Total</code></pre>
       </div>
     </section>
 
+    <section class="view" id="view-lab-assembly" aria-labelledby="asm-h">
+      <div class="page-head">
+        <h1 id="asm-h">Assembly Lab</h1>
+        <p>Run Cambridge 9618 assembly and see what each instruction does to the accumulator, index register and memory.</p>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="panel-head"><h2>Assembly editor</h2></div>
+          <div class="panel-body">
+            <label class="field-label" for="asm-src">Assembly source</label>
+            <textarea id="asm-src" class="control asm-source" rows="12" maxlength="40000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">; Enter A to see B in Output.
+IN
+ADD #1
+STO Result
+OUT
+END
+Result: #0</textarea>
+            <div class="btn-row">
+              <button class="btn primary" id="asm-run">Run assembly</button>
+              <button class="btn" id="asm-step">Step</button>
+              <button class="btn ghost" id="asm-reset">Reset CPU</button>
+            </div>
+            <p class="status" id="asm-status" role="status"></p>
+            <form id="asm-input-form" hidden>
+              <label class="field-label" for="asm-input">ASCII character</label>
+              <input class="control" id="asm-input" type="text" maxlength="1" required autocomplete="off" autocapitalize="off" spellcheck="false">
+              <div class="btn-row"><button class="btn primary" type="submit">Enter</button></div>
+            </form>
+            <label class="field" for="asm-word-bits">
+              <span class="field-label">Word size</span>
+              <select id="asm-word-bits" class="control">
+                <option value="8">8 bits</option><option value="16">16 bits</option><option value="32">32 bits</option>
+              </select>
+            </label>
+            <details>
+              <summary>Instruction reference</summary>
+              <ul>
+                <li><code>LDM #n</code> loads an immediate value into ACC. <code>LDD</code>, <code>LDI</code> and <code>LDX</code> load from direct, indirect and indexed addresses.</li>
+                <li><code>LDR #n</code> sets IX. <code>MOV IX</code> copies ACC to IX. <code>STO address</code> writes ACC to memory.</li>
+                <li><code>ADD</code> and <code>SUB</code> accept an address or a number such as <code>#5</code>, <code>B101</code> or <code>&amp;05</code>. <code>INC</code> and <code>DEC</code> take ACC or IX.</li>
+                <li><code>CMP address</code> or <code>CMP #n</code> compares with ACC. <code>CMI address</code> compares indirectly. <code>JPE</code> and <code>JPN</code> jump on equal and different results. <code>JMP</code> always jumps.</li>
+                <li><code>AND</code>, <code>XOR</code> and <code>OR</code> take an address or a number. <code>LSL #n</code> and <code>LSR #n</code> shift ACC logically.</li>
+                <li><code>IN</code> reads one ASCII character to ACC. <code>OUT</code> prints the character in ACC. <code>END</code> stops the program.</li>
+              </ul>
+              <p>Use <code>Loop: JMP Loop</code> for an instruction label, <code>Value: #42</code> for data, or <code>100: #42</code> to place data at address 100. Addresses start at 0. Unset data reads as 0 and arithmetic wraps at the selected word size.</p>
+            </details>
+          </div>
+        </div>
+        <div class="stack">
+          <section class="panel" aria-labelledby="asm-cpu-h">
+            <div class="panel-head"><h2 id="asm-cpu-h">CPU and output</h2></div>
+            <div class="panel-body">
+              <div class="scroll-x" id="asm-registers" role="region" aria-label="Registers" tabindex="0"></div>
+              <h3>Output</h3>
+              <pre class="asm-output" id="asm-output">No output yet.</pre>
+            </div>
+          </section>
+          <section class="panel" aria-labelledby="asm-memory-h">
+            <div class="panel-head"><h2 id="asm-memory-h">Data memory</h2></div>
+            <div class="panel-body"><div class="asm-trace" id="asm-memory" role="region" aria-label="Data memory" tabindex="0"></div></div>
+          </section>
+        </div>
+      </div>
+      <section class="panel" aria-labelledby="asm-trace-h">
+        <div class="panel-head"><h2 id="asm-trace-h">Trace table</h2></div>
+        <div class="panel-body"><div class="asm-trace" id="asm-trace" role="region" aria-label="Assembly trace table" tabindex="0"></div></div>
+      </section>
+    </section>
+
     <!-- ================= Progress ================= -->
     <section class="view" id="view-progress" aria-labelledby="prog-h">
       <div class="page-head">
@@ -2246,7 +2317,7 @@ OUTPUT Total</code></pre>
 <div class="action-bar" id="action-bar" hidden></div>
 
 <footer class="legal">
-  <nav aria-label="Explore DryRun"><a href="/" data-route="ide">Cambridge pseudocode editor</a> · <a href="/pseudocode-tools" data-route="lab-pseudocode">Trace tables &amp; flowcharts</a> · <a href="/sql" data-route="lab-sql">SQL practice</a> · <a href="/logic" data-route="lab-logic">Boolean logic</a> · <a href="/features" data-route="welcome">Features</a> · <a href="/about" data-route="about">About &amp; privacy</a></nav>
+  <nav aria-label="Explore DryRun"><a href="/" data-route="ide">Cambridge pseudocode editor</a> · <a href="/pseudocode-tools" data-route="lab-pseudocode">Trace tables &amp; flowcharts</a> · <a href="/sql" data-route="lab-sql">SQL practice</a> · <a href="/assembly" data-route="lab-assembly">Assembly language</a> · <a href="/logic" data-route="lab-logic">Boolean logic</a> · <a href="/features" data-route="welcome">Features</a> · <a href="/about" data-route="about">About &amp; privacy</a></nav>
   <p><a href="/settings" data-route="settings">Manage anonymous visit counts</a></p>
   <p class="feedback-line">Found a bug, or want a question added? <a href="https://github.com/zhixuanlucasfeng-cmyk/cie-cs-toolkit/issues/new" target="_blank" rel="noopener">Tell me here</a> — it is read by a person.</p>
   <p><b>Independent learning resource — not endorsed by Cambridge International Education.</b></p>
@@ -2259,6 +2330,7 @@ OUTPUT Total</code></pre>
 <!-- =================================================================
      SCRIPT 1 — pure logic, no DOM. Runs directly in Node; the self-test relies on it.
      ================================================================= -->
+<script src="./assembly.js"></script>
 <script>
 /* ============================ Shared ============================ */
 class CIEError extends Error {
@@ -6544,13 +6616,13 @@ function questionsForSyllabus(syllabusId) {
    ====================================================================== */
 
 /*
-  Which destinations need a course chosen first. The two labs are free tools
+  Which destinations need a course chosen first. The labs are free tools
   and must stay off this list: gating them silently was what made the nav look
   broken before anyone had onboarded.
 */
 const VIEWS_NEEDING_COURSE = ['practice', 'progress'];
 const ALL_VIEWS = ['ide', 'welcome', 'onboarding', 'practice',
-                   'lab-pseudocode', 'lab-logic', 'lab-sql', 'progress', 'settings', 'about'];
+                   'lab-pseudocode', 'lab-logic', 'lab-sql', 'lab-assembly', 'progress', 'settings', 'about'];
 
 const STORE_VERSION = 3;
 /*
@@ -11693,6 +11765,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
     ide:'view-ide', welcome:'view-welcome', onboarding:'view-onboarding',
     practice:'view-practice',
     'lab-pseudocode':'view-lab-pseudocode', 'lab-logic':'view-lab-logic', 'lab-sql':'view-lab-sql',
+    'lab-assembly':'view-lab-assembly',
     progress:'view-progress', settings:'view-settings', about:'view-about'
   };
   const NAV = [
@@ -11701,6 +11774,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
     { id:'lab-pseudocode',  label:'Convert' },
     { id:'lab-logic',       label:'Logic' },
     { id:'lab-sql',         label:'SQL' },
+    { id:'lab-assembly',    label:'Assembly' },
     { id:'progress',        label:'Progress' },
     { id:'settings',        label:'Settings' }
   ];
@@ -11804,7 +11878,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
         (locked ? '<span class="count" aria-hidden="true">needs a course</span>' : '') +
         '</a></div>';
     }).join('') +
-    (noCourse ? '<p class="rail-label" id="rail-locked-note" style="text-transform:none;letter-spacing:0;padding-top:8px">Choose a course to unlock these. The two labs work straight away.</p>' : '');
+    (noCourse ? '<p class="rail-label" id="rail-locked-note" style="text-transform:none;letter-spacing:0;padding-top:8px">Choose a course to unlock these. Editor and labs are open to everyone.</p>' : '');
 
     const profile = store.getProfile();
     const topics = profile ? topicsOf(profile.syllabusId) : [];
@@ -13562,6 +13636,103 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     $('sql-status').className = 'status ok';
   });
   renderSqlSchema();
+
+  /* ================= Assembly Lab ================= */
+  const asmSource = $('asm-src');
+  const asmWord = $('asm-word-bits');
+  const asmStatus = $('asm-status');
+  const asmInput = $('asm-input');
+  const asmForm = $('asm-input-form');
+  const asmDraftKey = 'dryrun.assembly.draft.v1';
+  let asmCpu = null;
+  let asmResume = null;
+  let asmFailed = false;
+
+  function renderAssembly() {
+    const compare = value => value === null ? '—' : value ? 'Equal' : 'Different';
+    $('asm-registers').innerHTML = sqlTableHTML(['PC', 'ACC', 'IX', 'Compare'],
+      [[asmCpu?.pc ?? '—', asmCpu?.acc ?? 0, asmCpu?.ix ?? 0, compare(asmCpu?.equal ?? null)]]);
+    $('asm-output').textContent = asmCpu?.output || 'No output yet.';
+    const memory = [...(asmCpu?.memory ?? [])].sort(([a], [b]) => a - b);
+    $('asm-memory').innerHTML = memory.length ? sqlTableHTML(['Address', 'Value'], memory) :
+      '<p class="empty">No data cells yet.</p>';
+    const trace = asmCpu?.trace ?? [];
+    $('asm-trace').innerHTML = trace.length ? sqlTableHTML(
+      ['Line', 'Address', 'Instruction', 'ACC', 'IX', 'Compare', 'Next PC', 'Write', 'Output'],
+      trace.map(row => [row.line, row.address, [row.op, row.operand].filter(Boolean).join(' '),
+        row.acc, row.ix, compare(row.equal), row.next ?? '—',
+        row.write ? '[' + row.write[0] + '] = ' + row.write[1] : '—',
+        row.printed ? JSON.stringify(row.printed) : '—'])) : '<p class="empty">Run or step to see executed instructions.</p>';
+    $('asm-run').disabled = $('asm-step').disabled = !asmForm.hidden || asmFailed;
+  }
+
+  function resetAssembly(message) {
+    asmCpu = null;
+    asmResume = null;
+    asmFailed = false;
+    asmForm.hidden = true;
+    asmInput.value = '';
+    asmStatus.className = 'status';
+    asmStatus.textContent = message;
+    renderAssembly();
+  }
+
+  function advanceAssembly(run, input) {
+    const {createMachine, step} = DryRunAssembly;
+    asmStatus.className = 'status';
+    const before = asmCpu?.trace.length ?? 0;
+    try {
+      if (!asmCpu || asmCpu.halted) asmCpu = createMachine(asmSource.value, Number(asmWord.value));
+      let executed = step(asmCpu, input);
+      if (input !== undefined) asmInput.value = '';
+      while (run && executed && !asmCpu.halted) executed = step(asmCpu);
+      asmForm.hidden = executed;
+      if (!executed) {
+        asmResume = run;
+        asmStatus.textContent = 'Line ' + asmCpu.instructions.get(asmCpu.pc).line + ' · Waiting for one ASCII character.';
+        asmInput.focus();
+      } else if (asmCpu.halted) {
+        asmStatus.textContent = 'Finished after ' + asmCpu.trace.length + ' instruction(s).';
+      } else {
+        const next = asmCpu.instructions.get(asmCpu.pc);
+        asmStatus.textContent = next ? 'Next: line ' + next.line + ' · ' + next.op + ' ' + next.operand :
+          'No instruction at address ' + asmCpu.pc + '. Check for a missing END or jump.';
+      }
+    } catch (error) {
+      asmStatus.className = 'status err';
+      asmStatus.textContent = error.message;
+      // Invalid interactive input leaves the same IN available for another try.
+      asmForm.hidden = input === undefined || asmCpu.trace.length !== before;
+      asmFailed = asmForm.hidden;
+      if (!asmForm.hidden) asmInput.select();
+    }
+    renderAssembly();
+    if (input !== undefined && asmForm.hidden && !asmFailed) (run ? $('asm-run') : $('asm-step')).focus();
+  }
+
+  try {
+    const draft = JSON.parse(localStorage.getItem(asmDraftKey));
+    if (typeof draft?.source === 'string') asmSource.value = draft.source;
+    if (['8', '16', '32'].includes(draft?.wordBits)) asmWord.value = draft.wordBits;
+  } catch (error) {}
+  function saveAssemblyDraft() {
+    resetAssembly('');
+    try {
+      localStorage.setItem(asmDraftKey, JSON.stringify({source:asmSource.value, wordBits:asmWord.value}));
+    } catch (error) {
+      asmStatus.textContent = 'This browser could not save your assembly draft.';
+    }
+  }
+  asmSource.addEventListener('input', saveAssemblyDraft);
+  asmWord.addEventListener('change', saveAssemblyDraft);
+  $('asm-run').addEventListener('click', () => advanceAssembly(true));
+  $('asm-step').addEventListener('click', () => advanceAssembly(false));
+  $('asm-reset').addEventListener('click', () => resetAssembly('CPU reset. Your source is ready to run.'));
+  asmForm.addEventListener('submit', event => {
+    event.preventDefault();
+    advanceAssembly(asmResume, asmInput.value);
+  });
+  renderAssembly();
 
   /* ================= Tab 3: structured English -> pseudocode ================= */
   $('eng-forms').innerHTML = ENG_FORMS.map(esc).join('<br>');

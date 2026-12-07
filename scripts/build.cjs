@@ -36,12 +36,12 @@ for (const [view, page] of Object.entries(pages)) {
     .replace(`class="view" id="view-${view}"`, `class="view is-active" id="view-${view}"`);
   html = html.replace('<div role="list" aria-labelledby="rail-nav-label" id="rail-nav"></div>',
     '<div role="list" aria-labelledby="rail-nav-label" id="rail-nav">'+
-    ['ide','practice','lab-pseudocode','lab-logic','lab-sql','progress','settings'].map(v =>
+    ['ide','practice','lab-pseudocode','lab-logic','lab-sql','lab-assembly','progress','settings'].map(v =>
       `<div role="listitem"><a class="rail-item" data-go="${v}" href="${pages[v].path}">${esc(pages[v].label)}</a></div>`).join('')+'</div>');
   fs.writeFileSync(path.join(out, page.path === '/' ? 'index.html' : page.path.slice(1)+'.html'), html);
 }
 fs.writeFileSync(path.join(out, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
   Object.values(pages).filter(p=>p.index).map(p=>`  <url><loc>${origin+p.path}</loc></url>`).join('\n')+'\n</urlset>\n');
-for (const name of ['robots.txt','og.png','og.svg','favicon.ico']) fs.copyFileSync(path.join(root,name),path.join(out,name));
+for (const name of ['robots.txt','og.png','og.svg','favicon.ico','assembly.js']) fs.copyFileSync(path.join(root,name),path.join(out,name));
 fs.writeFileSync(path.join(out,'404.html'), `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#15181d"><title>Page not found | DryRun</title><meta name="robots" content="noindex, follow"><link rel="stylesheet" href="/app.css"></head><body><main style="padding:clamp(16px, 6vw, 48px);max-width:70ch;margin:auto"><h1>Page not found</h1><p>This address does not match a DryRun page.</p><p><a href="/">Open the Cambridge pseudocode editor</a> or <a href="/pseudocode-tools">explore trace tables and flowcharts</a>.</p></main></body></html>`);
 console.log(`Built ${Object.keys(pages).length} pages; sitemap contains ${Object.values(pages).filter(p=>p.index).length} public URLs.`);

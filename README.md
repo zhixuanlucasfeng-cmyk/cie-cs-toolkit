@@ -47,6 +47,7 @@ A failing hidden case is described in words ("when given two equal numbers") wit
 | **Pseudocode Lab** | Turn Cambridge pseudocode directly into a trace table, build a standard flowchart step by step, and convert Structured English, trace tables and typed flowchart steps into pseudocode. |
 | **Logic Lab** | Truth tables with a column per intermediate step, and the circuit drawn with textbook gate symbols. |
 | **SQL Lab** | A private in-browser database for practising DDL and DML: create, alter and drop tables; insert, select, update and delete rows; inspect the result and schema without connecting to a server. |
+| **Assembly Lab** | Run or single-step Cambridge 9618 example instructions and inspect ACC, IX, the program counter, memory writes and ASCII output. |
 | **Progress** | Evidence per topic, the review queue, every attempt, and a page explaining exactly how each state is worked out. |
 | **Sync** *(off by default)* | Optional email sign-in — a link, no password — that copies your progress between devices. Merged, not overwritten: attempts made on either device survive. Deleting the account removes the stored copy and the address; the copy in your browser stays. |
 | **Evidence** | Diagnostic scores, learning gain, retention, feedback, and an anonymised export. |
