@@ -149,7 +149,7 @@ test('Practice Run and hidden marking cannot read or modify an IDE file', async 
   const answer = page.getByLabel('Your pseudocode');
   const original = await answer.inputValue();
   await answer.fill(original + '\n' + readFile());
-  await page.locator('#btn-q-run').click();
+  await page.getByRole('button', {name:'Run', exact:true}).click();
   await expect(page.locator('#q-status')).toContainText('no file called Students.txt');
   await page.getByRole('button', {name:'Check answer'}).click();
   await expect(page.getByRole('region', {name:'Review this answer'})).toContainText('no file called Students.txt');
@@ -179,4 +179,30 @@ test('a paused run cannot overwrite a newer file saved in another browser tab', 
   await editor(page).fill(readFile());
   await run(page);
   await expect(output(page)).toHaveText('Newer');
+});
+
+test('suggests the three file modes after OPENFILE FOR without inserting a loop', async ({page}) => {
+  const suggestions = page.getByRole('listbox', {name:'Suggestions'});
+  await editor(page).fill('OPENFILE "Students.txt" FOR');
+  await editor(page).press('Space');
+  await expect(suggestions.getByRole('option')).toHaveCount(3);
+  for (const mode of ['READ', 'WRITE', 'APPEND']) {
+    await expect(suggestions.getByRole('option', {name:new RegExp('^' + mode)})).toBeVisible();
+  }
+  await editor(page).pressSequentially('AP');
+  await expect(suggestions.getByRole('option')).toHaveCount(1);
+  await editor(page).press('Tab');
+  await expect(editor(page)).toHaveValue('OPENFILE "Students.txt" FOR APPEND');
+
+  await editor(page).fill('OPENFILE FileName ');
+  await editor(page).pressSequentially('FO');
+  await editor(page).press('Tab');
+  await expect(editor(page)).toHaveValue('OPENFILE FileName FOR ');
+  await suggestions.getByRole('option', {name:/^WRITE/}).click();
+  await expect(editor(page)).toHaveValue('OPENFILE FileName FOR WRITE');
+
+  await editor(page).fill('');
+  await editor(page).pressSequentially('FO');
+  await editor(page).press('Tab');
+  await expect(editor(page)).toHaveValue(/NEXT i/);
 });

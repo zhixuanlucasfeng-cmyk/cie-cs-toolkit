@@ -54,7 +54,7 @@ A failing hidden case is described in words ("when given two equal numbers") wit
 
 ### Text Files in the pseudocode IDE
 
-Open **Text Files** to create, edit or import a local `.txt` file. Select **Save file** after editing its contents. Quote literal names such as `"Students.txt"`, or supply a STRING variable. The workspace is saved in the current browser and shared by the learner’s pseudocode tabs. A successful manual Run, Step or Continue commits changes when the program reaches the end. Stopping, resetting or hitting an execution error discards the run’s pending file changes.
+Open **Text Files** to create, edit or import a local `.txt` file. Select **Save file** after editing its contents. Quote literal names such as `"Students.txt"`, or supply a STRING variable. After `OPENFILE … FOR`, the editor suggests READ, WRITE and APPEND. The workspace is saved in the current browser and shared by the learner’s pseudocode tabs. A successful manual Run, Step or Continue commits changes when the program reaches the end. Stopping, resetting or hitting an execution error discards the run’s pending file changes.
 
 For a quick check, choose **Text Files → Run text file example**. A new code tab writes Alpha, appends Beta and prints both lines. Run the example again with only the declaration and the READ block to check that the file survives another run. The example uses an unused name when Students.txt already exists.
 

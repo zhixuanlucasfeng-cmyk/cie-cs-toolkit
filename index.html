@@ -8339,9 +8339,19 @@ function completionsAt(src, caret) {
 
   const word = (before.match(/[A-Za-z_][A-Za-z0-9_]*$/) || [''])[0];
   const from = at - word.length;
-  if (word.length < 1) return { from: at, to: at, items: [] };
-
   const upper = word.toUpperCase();
+  const prefix = before.slice(0, before.length - word.length);
+  if (/^[ \t]*OPENFILE[ \t]+.+[ \t]+FOR[ \t]+$/i.test(prefix)) {
+    const to = at + text.slice(at).match(/^[A-Za-z0-9_]*/)[0].length;
+    const detail = {READ:'Read lines', WRITE:'Replace contents', APPEND:'Add lines'};
+    return { from, to, items: FILE_MODES.filter(mode => mode.startsWith(upper) && mode !== word)
+      .map(mode => ({text:mode, kind:'keyword', detail:detail[mode]})) };
+  }
+  if (word && 'FOR'.startsWith(upper) && /^[ \t]*OPENFILE[ \t]+.+[ \t]+$/i.test(prefix)) {
+    return { from, to:at, items:[{text:'FOR', kind:'keyword', detail:'Choose a file mode', snippet:'FOR '}] };
+  }
+  if (!word) return { from: at, to: at, items: [] };
+
   const items = [];
 
   for (const kw of KEYWORDS) {
@@ -15186,13 +15196,9 @@ CLOSEFILE ${file}`;
     ideRunError = null;
     idePaintSoon();
     ideOverlay();
-    // Offer completions while a word is being typed, and only then.
-    if (ev.inputType === 'insertText' && /[A-Za-z_][A-Za-z0-9_]*$/.test(
-          ideSrc.value.slice(ideSrc.value.lastIndexOf('\n', ideSrc.selectionStart - 1) + 1, ideSrc.selectionStart))) {
-      ideAcShow();
-    } else {
-      ideAcHide();
-    }
+    // A space after OPENFILE … FOR can offer file modes.
+    if (ev.inputType === 'insertText') ideAcShow();
+    else ideAcHide();
     ideSave();
   });
 
@@ -15325,7 +15331,8 @@ CLOSEFILE ${file}`;
       const at = ideSrc.selectionStart - 1;
       ideSrc.setSelectionRange(at, at);
     }
-    ideAcHide();
+    if (item.snippet === 'FOR ') ideAcShow();
+    else ideAcHide();
     idePaintSoon();
     ideOverlay();
     ideSave();
