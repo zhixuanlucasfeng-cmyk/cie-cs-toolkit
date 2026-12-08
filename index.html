@@ -2371,7 +2371,11 @@ Result: #0</textarea>
 <script>
 /* ============================ Shared ============================ */
 class CIEError extends Error {
-  constructor(msg, line) { super(msg); this.line = line; }
+  constructor(msg, line, range) {
+    super(msg);
+    this.line = line;
+    if (range) { this.from = range.from; this.to = range.to; }
+  }
 }
 
 /* ======================================================================
@@ -2485,6 +2489,10 @@ function tokenize(text) {
     const fileHint = openFileQuoteHint(src);
     if (fileHint) throw new CIEError(fileHint, lineNo);
     let i = 0;
+    const push = (type, value, end) => {
+      toks.push({t:type, v:value, line:lineNo, from:i, to:end});
+      i = end;
+    };
     while (i < src.length) {
       const c = src[i];
       if (/\s/.test(c)) { i++; continue; }
@@ -2494,33 +2502,34 @@ function tokenize(text) {
         let j = i + 1, s = '';
         while (j < src.length && src[j] !== '"') s += src[j++];
         if (j >= src.length) throw new CIEError('String is missing its closing double quote "', lineNo);
-        toks.push({ t:'STR', v:s, line:lineNo }); i = j + 1; continue;
+        push('STR', s, j + 1); continue;
       }
       if (c === "'") {                                            // character literal 'A'
-        if (src[i + 2] === "'") { toks.push({ t:'CHAR', v:src[i+1], line:lineNo }); i += 3; continue; }
+        if (src[i + 2] === "'") { push('CHAR', src[i + 1], i + 3); continue; }
         throw new CIEError("A character literal looks like 'A': one character inside single quotes", lineNo);
       }
       if (/[0-9]/.test(c)) {                                      // unquoted DD/MM/YYYY date
         const m = src.slice(i).match(/^(\d{2})\/(\d{2})\/(\d{4})(?!\d)/);
         if (m) {
-          toks.push({ t:'DATE', v:makeDate(Number(m[1]), Number(m[2]), Number(m[3]), lineNo, 'DATE'), line:lineNo });
-          i += m[0].length; continue;
+          push('DATE', makeDate(Number(m[1]), Number(m[2]), Number(m[3]), lineNo, 'DATE'), i + m[0].length);
+          continue;
         }
       }
       if (/[0-9]/.test(c)) {                                      // number
         let j = i, s = '';
         while (j < src.length && /[0-9.]/.test(src[j])) s += src[j++];
-        toks.push({ t:'NUM', v:parseFloat(s), line:lineNo }); i = j; continue;
+        push('NUM', parseFloat(s), j); continue;
       }
       if (/[A-Za-z_]/.test(c)) {                                  // identifier / keyword
         let j = i, s = '';
         while (j < src.length && /[A-Za-z0-9_]/.test(src[j])) s += src[j++];
         const up = s.toUpperCase();
-        toks.push(KEYWORDS.has(up) ? { t:'KW', v:up, line:lineNo } : { t:'IDENT', v:s, line:lineNo });
-        i = j; continue;
+        if (KEYWORDS.has(up)) push('KW', up, j);
+        else push('IDENT', s, j);
+        continue;
       }
       const op = OPS.find(o => src.startsWith(o, i));
-      if (op) { toks.push({ t:'OP', v:(OP_ALIAS[op] || op), line:lineNo }); i += op.length; continue; }
+      if (op) { push('OP', OP_ALIAS[op] || op, i + op.length); continue; }
       throw new CIEError(`Unrecognised character "${c}"`, lineNo);
     }
     if (toks.length) lines.push({ no:lineNo, toks, raw:src });
@@ -2817,21 +2826,31 @@ function parseInlineStatement(line, from) {
   const mini = { lines:[sub], i:0 };
   return parseStatement(mini);
 }
-function parseFor(st) {
-  const line = st.lines[st.i]; st.i++;
+const FOR_UPPER_BOUND_ERROR = 'Expected an upper bound after TO.';
+function parseForHeader(line) {
   const c = cur(line.toks, 1, line);
   const t = at(c);
   if (!t || t.t !== 'IDENT') throw new CIEError('FOR must be followed by a loop variable name', line.no);
   const v = t.v; c.i++;
   if (vAt(c) === '=') throw new CIEError('Use the CIE assignment symbol ← instead of =', line.no);
   eat(c, '←');
-  const from = parseExpr(c); eat(c, 'TO'); const to = parseExpr(c);
+  const from = parseExpr(c);
+  const toKeyword = eat(c, 'TO');
+  if (!at(c) || (at(c).t === 'KW' && vAt(c) === 'STEP')) {
+    throw new CIEError(FOR_UPPER_BOUND_ERROR, line.no, toKeyword);
+  }
+  const to = parseExpr(c);
   const step = tryEat(c, 'STEP') ? parseExpr(c) : null;
   expectEnd(c);
+  return { v, from, to, step };
+}
+function parseFor(st) {
+  const line = st.lines[st.i]; st.i++;
+  const header = parseForHeader(line);
   const body = parseBlock(st, ['NEXT','ENDFOR'], { line:line.no, kw:'FOR' });
   const endLine = st.lines[st.i].no;
   st.i++;
-  return { type:'FOR', line:line.no, endLine, v, from, to, step, body };
+  return { type:'FOR', line:line.no, endLine, ...header, body };
 }
 function parseWhile(st) {
   const line = st.lines[st.i]; st.i++;
@@ -2940,16 +2959,33 @@ function parseReturn(line) {
 }
 
 const FILE_MODES = ['READ', 'WRITE', 'APPEND'];
+const OPEN_FILE_MODE_ERROR = 'Expected READ, WRITE, or APPEND after OPENFILE … FOR.';
+function parseOpenFileName(line) {
+  const cursor = cur(line.toks, 1, line);
+  return { cursor, name:parseExpr(cursor) };
+}
+function isFileFor(token) {
+  return token?.t === 'KW' && token.v === 'FOR';
+}
 function parseOpenFile(line) {
-  const c = cur(line.toks, 1, line);
-  const name = parseExpr(c);
-  eat(c, 'FOR');
-  const m = at(c);
-  const mode = m ? String(m.v).toUpperCase() : '';
+  const {cursor, name} = parseOpenFileName(line);
+  const delimiter = at(cursor);
+  if (!isFileFor(delimiter)) throw new CIEError('Expected FOR after the file name.', line.no, delimiter);
+  cursor.i++;
+  const token = at(cursor);
+  const mode = token?.t === 'IDENT' ? token.v.toUpperCase() : '';
   if (!FILE_MODES.includes(mode)) {
-    throw new CIEError(`OPENFILE needs one of ${FILE_MODES.join(', ')} after FOR`, line.no);
+    const assignment = cursor.toks[cursor.i + 1];
+    const misplacedLoop = token?.t === 'IDENT' && assignment?.t === 'OP' &&
+      ['←', '='].includes(assignment.v) &&
+      cursor.toks.slice(cursor.i + 2).some(t => t.t === 'KW' && t.v === 'TO');
+    const hint = misplacedLoop ? ' Move the FOR loop to its own line and complete its upper bound.' : '';
+    const fallbackRange = {from:delimiter.to, to:delimiter.to};
+    const error = new CIEError(OPEN_FILE_MODE_ERROR + hint, line.no, token || fallbackRange);
+    if (misplacedLoop) error.loopVariable = token.v;
+    throw error;
   }
-  c.i++; expectEnd(c);
+  cursor.i++; expectEnd(cursor);
   return { type:'OPENFILE', line:line.no, name, mode };
 }
 function parseReadFile(line) {
@@ -7467,6 +7503,12 @@ function contrastRatio(fg, bg) {
   is almost always invalid — and it must preserve every character, including
   whitespace, so the coloured copy lines up exactly behind the textarea.
 */
+function openFileTail(source) {
+  if (!/^\s*OPENFILE\b/i.test(source)) return null;
+  try { return parseOpenFileName(tokenize(source)[0]).cursor; }
+  catch (error) { return null; } // the filename may still be getting typed
+}
+
 const HL_CLASS = {
   kw:'t-kw', type:'t-type', num:'t-num', str:'t-str', chr:'t-str',
   com:'t-com', op:'t-op', ident:'t-id', ws:'', bad:'t-bad'
@@ -7507,7 +7549,13 @@ function highlightTokens(src) {
       let j = i; while (j < s.length && /[A-Za-z0-9_]/.test(s[j])) j++;
       const word = s.slice(i, j);
       const upper = word.toUpperCase();
-      push(HL_TYPES.has(upper) ? 'type' : (KEYWORDS.has(upper) || FUNCS[upper]) ? 'kw' : 'ident', word);
+      let fileMode = false;
+      if (FILE_MODES.includes(upper)) {
+        const start = s.lastIndexOf('\n', i - 1) + 1;
+        const tail = openFileTail(s.slice(start, j));
+        if (tail && isFileFor(at(tail))) fileMode = tail.toks[tail.i + 1]?.from === i - start;
+      }
+      push(HL_TYPES.has(upper) ? 'type' : (fileMode || KEYWORDS.has(upper) || FUNCS[upper]) ? 'kw' : 'ident', word);
       i = j; continue;
     }
     // operators and punctuation, longest first so ← and <- stay whole
@@ -7577,15 +7625,38 @@ function checkSource(src) {
     }
     if (bad >= 0) add(n, bad, bad + 1, 'This bracket closes one that was never opened', 'error');
 
+    if (first === 'OPENFILE' || first === 'FOR') {
+      try {
+        const line = tokenize(raw)[0];
+        if (first === 'OPENFILE') parseOpenFile(line);
+        else parseForHeader(line);
+      } catch (error) {
+        if (error.message.startsWith(OPEN_FILE_MODE_ERROR) || error.message === FOR_UPPER_BOUND_ERROR) {
+          add(n, error.from, error.to, error.message);
+          if (error.loopVariable) {
+            // This malformed header can account for its own NEXT, but cannot
+            // make a different loop variable's orphaned NEXT valid.
+            opens.push({kw:'FOR', line:n, indent, recovered:error.loopVariable.toUpperCase()});
+          }
+        }
+      }
+    }
+
     if (first === 'ELSE' && second === 'IF') opens.push({ kw:'IF', line:n, indent });
     else if (OPENERS[first]) opens.push({ kw:first, line:n, indent });
     else if (CLOSERS[first]) {
       const want = CLOSERS[first];
-      const idx = [...opens].reverse().findIndex(o => o.kw === want);
+      const idx = [...opens].reverse().findIndex(o => o.kw === want &&
+        (!o.recovered || first === 'ENDFOR' || !second || second === o.recovered));
       if (idx === -1) {
         add(n, indent, indent + first.length, `${first} with no matching ${want}`, 'error');
       } else {
-        opens.splice(opens.length - 1 - idx, 1);
+        const matched = opens.length - 1 - idx;
+        opens.splice(matched, 1);
+        // A recovered loop belongs to its enclosing block.
+        for (let j = opens.length - 1; j >= matched; j--) {
+          if (opens[j].recovered) opens.splice(j, 1);
+        }
       }
     }
   });
@@ -7599,7 +7670,7 @@ function checkSource(src) {
   let lastContent = -1;
   lines.forEach((l, n) => { if (l.replace(/\/\/.*$/, '').trim()) lastContent = n; });
   opens.forEach(o => {
-    if (o.line >= lastContent) return;          // nothing written after it yet
+    if (o.recovered || o.line >= lastContent) return;
     const text = lines[o.line];
     add(o.line, o.indent, text.length, `${o.kw} here has no matching ${OPENERS[o.kw]}`, 'error');
   });
@@ -8341,21 +8412,32 @@ function completionsAt(src, caret) {
   const from = at - word.length;
   const upper = word.toUpperCase();
   const prefix = before.slice(0, before.length - word.length);
-  if (/^[ \t]*OPENFILE[ \t]+.+[ \t]+FOR[ \t]+$/i.test(prefix)) {
-    const to = at + text.slice(at).match(/^[A-Za-z0-9_]*/)[0].length;
-    const detail = {READ:'Read lines', WRITE:'Replace contents', APPEND:'Add lines'};
-    return { from, to, items: FILE_MODES.filter(mode => mode.startsWith(upper) && mode !== word)
-      .map(mode => ({text:mode, kind:'keyword', detail:detail[mode]})) };
-  }
-  if (word && 'FOR'.startsWith(upper) && /^[ \t]*OPENFILE[ \t]+.+[ \t]+$/i.test(prefix)) {
-    return { from, to:at, items:[{text:'FOR', kind:'keyword', detail:'Choose a file mode', snippet:'FOR '}] };
+  const fileTail = openFileTail(before);
+  if (fileTail) {
+    const delimiter = fileTail.toks[fileTail.i];
+    if (isFileFor(delimiter)) {
+      const modeToken = fileTail.toks[fileTail.i + 1];
+      if (modeToken && (modeToken.t !== 'IDENT' || modeToken.to !== before.length ||
+          fileTail.i + 2 !== fileTail.toks.length)) return {from:at, to:at, items:[]};
+      const typed = modeToken?.v || '';
+      const start = modeToken ? lineStart + modeToken.from : at;
+      const end = modeToken ? at + text.slice(at).match(/^[A-Za-z0-9_]*/)[0].length : at;
+      const needsSpace = delimiter.to === before.length;
+      const detail = {READ:'Read lines', WRITE:'Replace contents', APPEND:'Add lines'};
+      return {from:start, to:end, items:FILE_MODES
+        .filter(mode => mode.startsWith(typed.toUpperCase()) && mode !== typed)
+        .map(mode => ({text:mode, kind:'keyword', detail:detail[mode], snippet:needsSpace ? ' ' + mode : null}))};
+    }
+    if (delimiter?.t === 'IDENT' && delimiter.to === before.length && ['F', 'FO'].includes(upper)) {
+      return {from, to:at, items:[{text:'FOR', kind:'keyword', detail:'Choose a file mode', snippet:'FOR '}]};
+    }
   }
   if (!word) return { from: at, to: at, items: [] };
 
   const items = [];
 
   for (const kw of KEYWORDS) {
-    if (kw.startsWith(upper)) {
+    if (kw.startsWith(upper) && (kw !== 'FOR' || !prefix.trim())) {
       items.push({ text: kw, kind: 'keyword', detail: KEYWORD_SNIPPETS[kw] ? 'block' : '',
                    snippet: KEYWORD_SNIPPETS[kw] || null });
     }
@@ -11380,7 +11462,7 @@ const TESTS = [
   ['Editor: live errors stay quiet on code that is merely unfinished', () => {
     // Half-typed lines are the normal state of an editor. Complaining about
     // them is how a checker teaches people to ignore it.
-    ['DECLARE', 'DECLARE n :', 'IF x >', 'FOR i ← 1 TO', 'OUTPUT', 'x ←',
+    ['DECLARE', 'DECLARE n :', 'IF x >', 'FOR i ← 1', 'OUTPUT', 'x ←',
      'IF x > 0 THEN\n    OUTPUT x\nENDIF'].forEach(src => {
       assertEq(checkSource(src).length, 0, `${JSON.stringify(src)} should not be flagged yet`);
     });
@@ -12823,7 +12905,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
   function wireTablist(container, pairs, activate) {
     container.addEventListener('click', ev => {
       const b = ev.target.closest('[role="tab"]'); if (!b) return;
-      activate(b.id.replace(/^i?tab-/, ''));
+      activate(b.id.replace(/^[id]?tab-/, ''));
     });
     container.addEventListener('keydown', ev => {
       const ids = pairs.map(p => p[0]);
@@ -12836,7 +12918,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
       else if (ev.key === 'End') j = ids.length - 1;
       if (j === null) return;
       ev.preventDefault();
-      activate(ids[j].replace(/^i?tab-/, ''));
+      activate(ids[j].replace(/^[id]?tab-/, ''));
       $(ids[j]).focus();
     });
   }
@@ -14739,7 +14821,10 @@ CLOSEFILE ${file}`;
         `<span><b>Waiting for input</b> — the program is waiting for a value for ` +
         `${esc(w.label)} (${esc(w.dtype || 'any type')}). This is not an error.</span></button>`);
     }
-    if (ideRunError) {
+    const separateRunError = ideRunError && !ideProblems.some(p =>
+      p.line === ideRunError.line && p.severity !== 'warning' && p.message === ideRunError.message
+    );
+    if (separateRunError) {
       const e = ideRunError;
       const exhausted = /no value available/.test(e.message);
       rows.push(`<button class="prob is-runtime"${e.line ? ` data-goto="${e.line}"` : ''}>` +
@@ -14747,23 +14832,25 @@ CLOSEFILE ${file}`;
         `${esc(e.message)}</span></button>`);
     }
     rows.push(...ideProblems.map(p =>
-      `<button class="prob${p.severity === 'warning' ? ' is-warning' : ''}" data-goto="${p.line}">` +
+      `<button class="prob${p.severity === 'warning' ? ' is-warning' : ''}" data-goto="${p.line}" data-from="${p.from}" data-to="${p.to}">` +
       `<b>${p.line}</b><span>${esc(p.message)}</span></button>`));
     box.innerHTML = rows.length ? rows.join('') : '<p class="empty">No problems found.</p>';
     box.querySelectorAll('[data-goto]').forEach(b => {
-      b.onclick = () => ideGoToLine(Number(b.dataset.goto));
+      b.onclick = () => ideGoToLine(Number(b.dataset.goto), Number(b.dataset.from), Number(b.dataset.to));
     });
     // The count is of faults, so a pause does not inflate it.
-    const faults = ideProblems.filter(p => p.severity !== 'warning').length + (ideRunError ? 1 : 0);
+    const faults = ideProblems.filter(p => p.severity !== 'warning').length + (separateRunError ? 1 : 0);
     $('dtab-problems').textContent = faults ? `Problems (${faults})` : 'Problems';
     ideGutter();
   }
-  function ideGoToLine(line) {
+  function ideGoToLine(line, from, to) {
     const lines = ideSrc.value.split('\n');
     let pos = 0;
     for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
     ideSrc.focus();
-    ideSrc.setSelectionRange(pos, pos + (lines[line - 1] || '').length);
+    const length = (lines[line - 1] || '').length;
+    ideSrc.setSelectionRange(pos + (Number.isFinite(from) ? Math.min(from, length) : 0),
+      pos + (Number.isFinite(to) ? Math.min(to, length) : length));
     ideSrc.scrollTop = Math.max(0, (line - 3) * 21);
     idePaint();
   }
@@ -14796,7 +14883,7 @@ CLOSEFILE ${file}`;
     ideSteps = []; ideEnv = null; ideAt = -1;
     const where = e.line ? `Line ${e.line}: ` : '';
     ideStatus(where + e.message, 'err');
-    if (e.line) ideGoToLine(e.line);
+    if (e.line) ideGoToLine(e.line, e.from, e.to);
     ideAsk(null);
     ideShowPanels();
     ideCheck();
@@ -15131,6 +15218,7 @@ CLOSEFILE ${file}`;
     const val = ideSrc.value, pos = ideSrc.selectionStart;
 
     // While the list is open it owns the arrow keys, Enter, Tab and Escape.
+    if (!ideAcBox.hidden && (ideAcRange.caret !== pos || ideSrc.selectionEnd !== pos)) ideAcHide();
     if (!ideAcBox.hidden) {
       if (ev.key === 'ArrowDown') { ev.preventDefault(); ideAcMove(1); return; }
       if (ev.key === 'ArrowUp')   { ev.preventDefault(); ideAcMove(-1); return; }
@@ -15196,8 +15284,8 @@ CLOSEFILE ${file}`;
     ideRunError = null;
     idePaintSoon();
     ideOverlay();
-    // A space after OPENFILE … FOR can offer file modes.
-    if (ev.inputType === 'insertText') ideAcShow();
+    // File modes are available after typing or pasting an OPENFILE header.
+    if (ev.inputType === 'insertText' || /^\s*OPENFILE\b/i.test(ideSrc.value.slice(lineStart, ideSrc.selectionStart))) ideAcShow();
     else ideAcHide();
     ideSave();
   });
@@ -15277,7 +15365,8 @@ CLOSEFILE ${file}`;
   function ideAcShow() {
     const c = completionsAt(ideSrc.value, ideSrc.selectionStart);
     if (!c.items.length) { ideAcHide(); return; }
-    ideAcItems = c.items; ideAcAt = 0; ideAcRange = { from: c.from, to: c.to };
+    ideAcItems = c.items; ideAcAt = 0;
+    ideAcRange = { from:c.from, to:c.to, caret:ideSrc.selectionStart };
     ideAcBox.innerHTML = c.items.map((it, i) =>
       `<button class="ide-ac-item" role="option" data-i="${i}" aria-selected="${i === 0}">` +
         `<span class="k ${it.kind === 'keyword' ? 'kw' : it.kind === 'builtin' ? 'builtin' : ''}">${esc(it.text)}</span>` +
@@ -15304,6 +15393,10 @@ CLOSEFILE ${file}`;
      keyword brings its ending, indented to where the opener sits. */
   function ideAcAccept() {
     if (ideAcBox.hidden || !ideAcRange) return false;
+    if (ideAcRange.caret !== ideSrc.selectionStart || ideSrc.selectionStart !== ideSrc.selectionEnd) {
+      ideAcHide();
+      return false;
+    }
     const item = ideAcItems[ideAcAt];
     const { from, to } = ideAcRange;
     const lineStart = ideSrc.value.lastIndexOf('\n', from - 1) + 1;

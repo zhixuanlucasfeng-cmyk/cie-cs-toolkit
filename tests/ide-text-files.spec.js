@@ -206,3 +206,67 @@ test('suggests the three file modes after OPENFILE FOR without inserting a loop'
   await editor(page).press('Tab');
   await expect(editor(page)).toHaveValue(/NEXT i/);
 });
+
+test('points to the misplaced loop header on line 6 and reports other unmatched NEXTs', async ({page}) => {
+  const header = 'OPENFILE "AllScores.txt" FOR i ← 1 TO';
+  const reproduction = '\n'.repeat(5) + header + '\n\nNEXT i';
+  await editor(page).fill(reproduction);
+  await page.getByRole('tab', {name:/^Problems/}).click();
+  const problems = page.locator('#ide-problems');
+  const primary = problems.getByRole('button', {name:/^6.*Expected READ, WRITE, or APPEND/i});
+  await expect(primary).toContainText('Move the FOR loop to its own line and complete its upper bound');
+  await expect(problems.getByRole('button')).toHaveCount(1);
+  await primary.click();
+  expect(await editor(page).evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('i');
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Line 6: Expected READ, WRITE, or APPEND');
+  expect(await editor(page).evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).toBe('i');
+  await expect(problems.getByRole('button')).toHaveCount(1);
+  await expect(page.locator('#ide-paint .t-str')).toHaveText('"AllScores.txt"');
+  await page.getByRole('button', {name:'Auto-fix code'}).click();
+  await expect(editor(page)).toHaveValue(reproduction);
+
+  await editor(page).fill(reproduction + '\nNEXT j');
+  await expect(problems.getByRole('button', {name:/^9.*NEXT with no matching FOR/i})).toBeVisible();
+  await editor(page).fill('NEXT i');
+  await expect(problems.getByRole('button', {name:/^1.*NEXT with no matching FOR/i})).toBeVisible();
+  await editor(page).fill('IF TRUE THEN\n' + header + '\nENDIF\nNEXT i');
+  await expect(problems.getByRole('button', {name:/^4.*NEXT with no matching FOR/i})).toBeVisible();
+  await editor(page).fill('DECLARE i : INTEGER\nFOR i ← 1 TO\nNEXT i');
+  await expect(problems.getByRole('button', {name:/^2.*Expected an upper bound after TO/i})).toBeVisible();
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Line 2: Expected an upper bound after TO');
+});
+
+test('offers file modes immediately after FOR and runs them with a separate loop', async ({page}) => {
+  const suggestions = page.getByRole('listbox', {name:'Suggestions'});
+  for (const separator of [' ', '']) {
+    await editor(page).fill('OPENFILE "AllScores.txt"' + separator);
+    await editor(page).pressSequentially('FOR');
+    await expect(suggestions.getByRole('option')).toHaveCount(3);
+    await suggestions.getByRole('option', {name:/^READ/}).click();
+    await expect(editor(page)).toHaveValue('OPENFILE "AllScores.txt"' + separator + 'FOR READ');
+    await expect(page.locator('#ide-paint .t-kw').filter({hasText:/^READ$/})).toBeVisible();
+  }
+  const program = `DECLARE i : INTEGER
+DECLARE LineOfText : STRING
+OPENFILE "AllScores.txt" FOR WRITE
+FOR i ← 1 TO 2
+    WRITEFILE "AllScores.txt", i
+NEXT i
+CLOSEFILE "AllScores.txt"
+OPENFILE "AllScores.txt" FOR APPEND
+WRITEFILE "AllScores.txt", 3
+CLOSEFILE "AllScores.txt"
+OPENFILE "AllScores.txt" FOR READ
+WHILE NOT EOF("AllScores.txt") DO
+    READFILE "AllScores.txt", LineOfText
+    OUTPUT LineOfText
+ENDWHILE
+CLOSEFILE "AllScores.txt"`;
+  await editor(page).fill('DECLARE Scores ARRAY : [1:2] OF INTEGER\n' + program);
+  await page.getByRole('button', {name:'Auto-fix code'}).click();
+  await expect(editor(page)).toHaveValue('DECLARE Scores : ARRAY[1:2] OF INTEGER\n' + program);
+  await run(page);
+  await expect(output(page)).toHaveText('1\n2\n3');
+});
