@@ -270,3 +270,29 @@ CLOSEFILE "AllScores.txt"`;
   await run(page);
   await expect(output(page)).toHaveText('1\n2\n3');
 });
+
+test('completes EOF with a filename slot and lists all text file operations', async ({page}) => {
+  const source = 'OPENFILE "Students.txt" FOR WRITE\nCLOSEFILE "Students.txt"\nOPENFILE "Students.txt" FOR READ\nOUTPUT ';
+  const suggestions = page.getByRole('listbox', {name:'Suggestions'});
+  await editor(page).fill(source);
+  await editor(page).pressSequentially('EO');
+  await expect(suggestions.getByRole('option', {name:/^EOF/})).toBeVisible();
+  await editor(page).press('Tab');
+  await expect(editor(page)).toHaveValue(source + 'EOF()');
+  await editor(page).pressSequentially('"Students.txt"');
+  await expect(editor(page)).toHaveValue(source + 'EOF("Students.txt")');
+  await expect(page.locator('#ide-paint .t-kw').filter({hasText:/^EOF$/})).toBeVisible();
+  await run(page);
+  await expect(output(page)).toHaveText('TRUE');
+
+  for (const operation of ['OPENFILE', 'READFILE', 'WRITEFILE', 'CLOSEFILE']) {
+    await editor(page).fill('');
+    await editor(page).pressSequentially(operation.slice(0, -1));
+    await expect(suggestions.getByRole('option', {name:new RegExp('^' + operation)})).toBeVisible();
+  }
+  await openFiles(page);
+  await files(page).getByText('Text file operations', {exact:true}).click();
+  for (const operation of ['OPENFILE', 'READFILE', 'WRITEFILE', 'CLOSEFILE', 'EOF']) {
+    await expect(files(page).locator('code').filter({hasText:new RegExp('^' + operation)})).toBeVisible();
+  }
+});

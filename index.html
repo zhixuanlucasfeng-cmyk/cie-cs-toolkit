@@ -1465,6 +1465,16 @@
           <button class="btn ghost" id="ide-text-done" type="button">Done</button>
         </div>
         <p class="status" id="ide-text-status" role="status"></p>
+        <details>
+          <summary>Text file operations</summary>
+          <ul>
+            <li><code>OPENFILE "Students.txt" FOR READ</code> opens a file for reading. Use <code>WRITE</code> to replace it or <code>APPEND</code> to add to it.</li>
+            <li><code>READFILE "Students.txt", LineOfText</code> reads the next line into a string variable.</li>
+            <li><code>WRITEFILE "Students.txt", LineOfText</code> writes a line in WRITE or APPEND mode.</li>
+            <li><code>EOF("Students.txt")</code> returns TRUE when there are no lines left to read.</li>
+            <li><code>CLOSEFILE "Students.txt"</code> closes the file. Close it before opening it in a different mode.</li>
+          </ul>
+        </details>
       </dialog>
 
       <section class="seo-guide" aria-labelledby="pseudocode-guide-h">
@@ -7509,6 +7519,9 @@ function openFileTail(source) {
   catch (error) { return null; } // the filename may still be getting typed
 }
 
+// EOF uses the current run's file handles and is evaluated separately.
+const BUILTIN_NAMES = new Set(['EOF', ...Object.keys(FUNCS)]);
+
 const HL_CLASS = {
   kw:'t-kw', type:'t-type', num:'t-num', str:'t-str', chr:'t-str',
   com:'t-com', op:'t-op', ident:'t-id', ws:'', bad:'t-bad'
@@ -7555,7 +7568,7 @@ function highlightTokens(src) {
         const tail = openFileTail(s.slice(start, j));
         if (tail && isFileFor(at(tail))) fileMode = tail.toks[tail.i + 1]?.from === i - start;
       }
-      push(HL_TYPES.has(upper) ? 'type' : (fileMode || KEYWORDS.has(upper) || FUNCS[upper]) ? 'kw' : 'ident', word);
+      push(HL_TYPES.has(upper) ? 'type' : (fileMode || KEYWORDS.has(upper) || BUILTIN_NAMES.has(upper)) ? 'kw' : 'ident', word);
       i = j; continue;
     }
     // operators and punctuation, longest first so ← and <- stay whole
@@ -8341,6 +8354,7 @@ function updateActive(set, patch) {
 /* Signatures worth showing beside a completion. Argument counts come from
    the CIE definitions, not from the implementation. */
 const FUNC_HINTS = {
+  EOF:    'EOF(filename) → BOOLEAN',
   LENGTH: 'LENGTH(s) → INTEGER',
   UCASE:  'UCASE(s) → STRING',
   LCASE:  'LCASE(s) → STRING',
@@ -8351,6 +8365,12 @@ const FUNC_HINTS = {
   ROUND:  'ROUND(x, places) → REAL'
 };
 
+const FILE_COMMAND_HINTS = {
+  OPENFILE:'Open for READ, WRITE or APPEND',
+  READFILE:'Read the next line',
+  WRITEFILE:'Write a line',
+  CLOSEFILE:'Close the file'
+};
 /* Snippets for the constructs students mistype most: the ender comes with
    the opener, so a block is never left unclosed by accident. */
 const KEYWORD_SNIPPETS = {
@@ -8438,11 +8458,11 @@ function completionsAt(src, caret) {
 
   for (const kw of KEYWORDS) {
     if (kw.startsWith(upper) && (kw !== 'FOR' || !prefix.trim())) {
-      items.push({ text: kw, kind: 'keyword', detail: KEYWORD_SNIPPETS[kw] ? 'block' : '',
+      items.push({ text: kw, kind: 'keyword', detail: KEYWORD_SNIPPETS[kw] ? 'block' : FILE_COMMAND_HINTS[kw] || '',
                    snippet: KEYWORD_SNIPPETS[kw] || null });
     }
   }
-  for (const fn of Object.keys(FUNCS)) {
+  for (const fn of BUILTIN_NAMES) {
     if (fn.startsWith(upper)) {
       items.push({ text: fn, kind: 'builtin', detail: FUNC_HINTS[fn] || '', snippet: fn + '(' });
     }
