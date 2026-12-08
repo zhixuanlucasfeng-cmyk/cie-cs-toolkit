@@ -604,6 +604,16 @@
   .ide-saved.is-dirty { color:var(--warning); }
   .ide-actions { display:flex; gap:var(--s2); flex-wrap:wrap; }
   .ide-right { margin-left:auto; }
+  .ide-text-files {
+    width:min(34rem, calc(100% - 2rem)); max-height:calc(100dvh - 2rem);
+    overflow:auto; padding:var(--s4); border:1px solid var(--border);
+    border-radius:var(--radius-lg); background:var(--surface); color:var(--text-primary);
+  }
+  .ide-text-files::backdrop { background:rgba(0, 0, 0, .55); }
+  .ide-text-files h2 { margin:0 0 var(--s2); }
+  .ide-text-file-create { display:flex; gap:var(--s2); align-items:end; margin-bottom:var(--s3); }
+  .ide-text-file-create label { flex:1; min-width:0; }
+  .ide-text-files textarea { min-height:8rem; }
 
   /* The tab strip is the seam between the paper chrome and the dark editor:
      the file in front joins the dark body, the rest stay on paper. */
@@ -1359,6 +1369,7 @@
             <button class="btn ghost" id="ide-reset" title="Back to the start">Reset</button>
           </div>
           <div class="ide-actions ide-right">
+            <button class="btn" id="ide-text-files" aria-haspopup="dialog">Text Files</button>
             <button class="btn ghost" id="ide-examples">Examples</button>
             <button class="btn ghost" id="ide-quick-example">Open a starter example</button>
             <button class="btn ghost" id="ide-send">Send to trace lab</button>
@@ -1429,6 +1440,32 @@
           </aside>
         </div>
       </div>
+
+      <dialog class="ide-text-files" id="ide-text-dialog" aria-labelledby="ide-text-heading">
+        <h2 id="ide-text-heading">Text Files</h2>
+        <p class="hint">These files are saved in this browser and shared by your pseudocode tabs. A run saves its file changes when it finishes successfully.</p>
+        <form class="ide-text-file-create" id="ide-text-create">
+          <label><span class="field-label">New file name</span>
+            <input class="control" id="ide-text-name" placeholder="Students.txt" maxlength="64" required spellcheck="false" autocapitalize="off">
+          </label>
+          <button class="btn" type="submit">Create</button>
+        </form>
+        <label class="field"><span class="field-label">Import .txt</span>
+          <input class="control" type="file" id="ide-text-import" accept=".txt">
+        </label>
+        <label class="field"><span class="field-label">Workspace file</span>
+          <select id="ide-text-selected" class="control"></select>
+        </label>
+        <label class="field"><span class="field-label">File contents</span>
+          <textarea id="ide-text-contents" class="control" rows="6" spellcheck="false"></textarea>
+        </label>
+        <div class="btn-row">
+          <button class="btn primary" id="ide-text-save" type="button">Save file</button>
+          <button class="btn" id="ide-text-example" type="button">Run text file example</button>
+          <button class="btn ghost" id="ide-text-done" type="button">Done</button>
+        </div>
+        <p class="status" id="ide-text-status" role="status"></p>
+      </dialog>
 
       <section class="seo-guide" aria-labelledby="pseudocode-guide-h">
         <h2 id="pseudocode-guide-h">Run Cambridge pseudocode online</h2>
@@ -2436,10 +2473,17 @@ function prepareMarkSchemeSource(source) {
 }
 
 /* ---------- Tokenizer ---------- */
+function openFileQuoteHint(line) {
+  const match = /^\s*OPENFILE\s+([A-Za-z_][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]+)\s+FOR\s+(READ|WRITE|APPEND)\b/i.exec(line);
+  return match && `File names need quotes. Try OPENFILE "${match[1]}" FOR ${match[2].toUpperCase()}.`;
+}
+
 function tokenize(text) {
   const lines = [];
   String(text).replace(/\r\n?/g, '\n').split('\n').forEach((src, idx) => {
     const lineNo = idx + 1, toks = [];
+    const fileHint = openFileQuoteHint(src);
+    if (fileHint) throw new CIEError(fileHint, lineNo);
     let i = 0;
     while (i < src.length) {
       const c = src[i];
@@ -2937,7 +2981,7 @@ const MAX_DEPTH = 120;         // recursion has to stop somewhere
 const MAX_FILE_LINES = 2000;   // the sandboxed filesystem is small on purpose
 
 class Env {
-  constructor(inputs) {
+  constructor(inputs, files) {
     this.vars = new Map();     // name -> {dtype, value} or {dtype, isArray, dims, cells}
     this.order = [];           // order variables appear in; fixes the trace table column order
     this.output = [];
@@ -2946,6 +2990,11 @@ class Env {
     this.routines = new Map(); // PROCEDURE and FUNCTION definitions, hoisted
     this.types = new Map();    // user-defined enum name -> uppercase value map
     this.files = new Map();    // the sandbox: name -> {lines, pos, mode, open}
+    this.fileChanges = new Set();
+    this.hasFileWorkspace = Boolean(files);
+    for (const [name, lines] of files || []) {
+      this.files.set(name, { lines:lines.slice(), pos:0, mode:null, open:false });
+    }
     this.depth = 0;
     this.steps = 0;
   }
@@ -2958,6 +3007,8 @@ class Env {
     e.routines = this.routines;
     e.types = this.types;
     e.files = this.files;
+    e.fileChanges = this.fileChanges;
+    e.hasFileWorkspace = this.hasFileWorkspace;
     e.depth = this.depth + 1;
     e.root = this.root || this;
     // A routine can read and write the program's own variables. Its parameters
@@ -3102,7 +3153,7 @@ class Env {
     target.cells = source.cells.slice();
   }
 
-  /* ---- the sandboxed filesystem: in memory, and gone when the run ends ---- */
+  /* ---- the sandboxed filesystem for this execution ---- */
   fileHandle(rawName, line) {
     const name = String(rawName).replace(/[^A-Za-z0-9._ -]/g, '').slice(0, 64);
     if (!name) throw new CIEError('That file name cannot be used', line);
@@ -3113,13 +3164,18 @@ class Env {
     const f = this.files.get(name);
     if (f && f.open) throw new CIEError(`The file ${name} is already open`, line);
     if (mode === 'READ') {
-      if (!f) throw new CIEError(`There is no file called ${name} to read — write it first`, line);
+      if (!f) {
+        const guidance = this.hasFileWorkspace ? 'Create or import it in Text Files, or write it first.' : 'Write it first.';
+        throw new CIEError(`There is no file called ${name} to read. ${guidance}`, line);
+      }
       f.pos = 0; f.mode = mode; f.open = true;
     } else if (mode === 'WRITE') {
       this.files.set(name, { lines:[], pos:0, mode, open:true });
+      this.fileChanges.add(name);
     } else {
       const prev = f ? f.lines : [];
       this.files.set(name, { lines:prev, pos:prev.length, mode, open:true });
+      if (!f) this.fileChanges.add(name);
     }
     return name;
   }
@@ -3138,10 +3194,12 @@ class Env {
     return f.lines[f.pos++];
   }
   writeFile(rawName, value, line) {
-    const f = this.openHandle(rawName, null, line);
+    const name = this.fileHandle(rawName, line);
+    const f = this.openHandle(name, null, line);
     if (f.mode === 'READ') throw new CIEError('That file was opened FOR READ, so it cannot be written to', line);
     if (f.lines.length >= MAX_FILE_LINES) throw new CIEError(`A file here can hold at most ${MAX_FILE_LINES} lines`, line);
     f.lines.push(value);
+    this.fileChanges.add(name);
   }
   closeFile(rawName, line) {
     const f = this.openHandle(rawName, null, line);
@@ -3760,7 +3818,7 @@ function createRun(codeText, inputText, opts) {
   const lines = tokenize(prepared.code);
   if (!lines.length) throw new CIEError('No pseudocode has been written yet', 1);
   const ast = parseProgram(lines);
-  const env = new Env(parseInputValues(inputText));
+  const env = new Env(parseInputValues(inputText), o.files);
   // Routines are hoisted, so a program can call one defined further down.
   hoistRoutines(ast, env);
 
@@ -3811,7 +3869,7 @@ function createRun(codeText, inputText, opts) {
     },
     /* Abandon the run. What it produced so far is kept, because a student
        who stops a runaway loop still wants to see where it went. */
-    stop() { stopped = true; finished = true; },
+    stop() { stopped = true; finished = true; waiting = null; pending = undefined; },
     result() {
       return { steps, env, stepCount: n, lastLine: last ? last.line : 0,
                ms: elapsed, error, stopped, waiting, allowances:prepared.allowances };
@@ -7493,6 +7551,8 @@ function checkSource(src) {
     const text = noComment.trim();
     if (!text) return;
     const indent = noComment.length - noComment.trimStart().length;
+    const fileHint = openFileQuoteHint(noComment);
+    if (fileHint) add(n, indent, noComment.length, fileHint);
     const first = (text.match(/^[A-Za-z_][A-Za-z0-9_]*/) || [''])[0].toUpperCase();
     const second = ((text.match(/^[A-Za-z_][A-Za-z0-9_]*\s+([A-Za-z_][A-Za-z0-9_]*)/) || [])[1] || '').toUpperCase();
 
@@ -14380,6 +14440,139 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     const who = (store.currentLearner() || {}).id;
     return (!who || who === 'default') ? 'dryrun.ide' : 'dryrun.ide.' + who;
   };
+  const textFileDialog = $('ide-text-dialog');
+  const textFileSelection = $('ide-text-selected');
+  const textFileContents = $('ide-text-contents');
+  const textFileKey = () => 'dryrun.text-files.v1.' + (store.currentLearner()?.id || 'default');
+  let textFileName = '';
+  let textFileLines = [];
+  let textFilePending = false;
+
+  function readTextWorkspace(key) {
+    return new Map(JSON.parse(localStorage.getItem(key) || '[]'));
+  }
+
+  async function updateTextWorkspace(key, change) {
+    const update = () => {
+      const files = readTextWorkspace(key);
+      change(files);
+      localStorage.setItem(key, JSON.stringify([...files]));
+      return files;
+    };
+    return navigator.locks ? navigator.locks.request(key, update) : update();
+  }
+
+  function sameTextLines(first, second) {
+    return first === second || Boolean(first && second &&
+      first.length === second.length && first.every((line, index) => line === second[index]));
+  }
+
+  function splitTextFile(text) {
+    if (!text) return [];
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    if (lines.at(-1) === '') lines.pop();
+    if (lines.length > MAX_FILE_LINES) throw new Error(`A file can hold at most ${MAX_FILE_LINES} lines.`);
+    return lines;
+  }
+
+  function joinTextFile(lines) {
+    return lines.join('\n') + (lines.at(-1) === '' ? '\n' : '');
+  }
+
+  function canDiscardTextEdit() {
+    return textFileContents.value === joinTextFile(textFileLines) ||
+      confirm('Discard your unsaved text file edits?');
+  }
+
+  function renderTextWorkspace(files, name) {
+    textFileSelection.replaceChildren(...[...files.keys()].sort().map(name => new Option(name, name)));
+    if (files.has(name)) textFileSelection.value = name;
+    textFileName = textFileSelection.value;
+    textFileLines = files.get(textFileName) || [];
+    textFileContents.value = joinTextFile(textFileLines);
+    textFileSelection.disabled = !files.size;
+    updateTextControls();
+  }
+
+  function updateTextControls() {
+    const active = ideRun && !ideRun.done;
+    const readOnly = textFilePending || active || ideCommittingFiles;
+    ['ide-text-create', 'ide-text-import', 'ide-text-example'].forEach(id => {
+      const el = $(id);
+      if (id === 'ide-text-create') Array.from(el.elements).forEach(field => { field.disabled = readOnly; });
+      else el.disabled = readOnly;
+    });
+    textFileContents.readOnly = readOnly || !textFileName;
+    $('ide-text-save').disabled = textFileContents.readOnly;
+    $('ide-text-done').disabled = textFilePending;
+  }
+
+  async function changeTextFile(name, getLines, creating) {
+    if (textFilePending) return;
+    const key = textFileKey();
+    const original = textFileLines;
+    textFilePending = true;
+    updateTextControls();
+    try {
+      if (!/^[A-Za-z0-9._ -]{1,64}$/.test(name) || !/[A-Za-z0-9]/.test(name)) {
+        throw new Error('Use up to 64 letters, digits, spaces, dots, hyphens or underscores in a file name.');
+      }
+      const lines = splitTextFile(await getLines());
+      const files = await updateTextWorkspace(key, latest => {
+        if (creating && latest.has(name)) throw new Error(`A file named ${name} already exists.`);
+        if (!creating && !sameTextLines(latest.get(name), original)) {
+          throw new Error(`${name} changed in another tab. Reopen Text Files to see the saved version.`);
+        }
+        latest.set(name, lines);
+      });
+      renderTextWorkspace(files, name);
+      say('ide-text-status', `Saved ${name}.`, 'ok');
+    } catch (error) {
+      say('ide-text-status', error.message || 'Could not save this text file.', 'err');
+    } finally {
+      textFilePending = false;
+      updateTextControls();
+    }
+  }
+
+  function openTextWorkspace() {
+    try {
+      renderTextWorkspace(readTextWorkspace(textFileKey()), textFileName);
+      say('ide-text-status', ideRun && !ideRun.done ? 'Finish or stop the run before editing files.' : '', '');
+    } catch (error) {
+      renderTextWorkspace(new Map(), '');
+      say('ide-text-status', 'Could not open the saved text files in this browser.', 'err');
+    }
+    textFileDialog.showModal();
+  }
+
+  function runTextFileExample() {
+    if (!canDiscardTextEdit()) return;
+    let files;
+    try { files = readTextWorkspace(textFileKey()); }
+    catch (error) { say('ide-text-status', 'Could not open the saved text files in this browser.', 'err'); return; }
+    let name = 'Students.txt';
+    for (let i = 2; files.has(name); i++) name = `Students-${i}.txt`;
+    const file = JSON.stringify(name);
+    const code = `DECLARE LineOfText : STRING
+OPENFILE ${file} FOR WRITE
+WRITEFILE ${file}, "Alpha"
+CLOSEFILE ${file}
+OPENFILE ${file} FOR APPEND
+WRITEFILE ${file}, "Beta"
+CLOSEFILE ${file}
+OPENFILE ${file} FOR READ
+WHILE NOT EOF(${file}) DO
+    READFILE ${file}, LineOfText
+    OUTPUT LineOfText
+ENDWHILE
+CLOSEFILE ${file}`;
+    if (!ideNewFile('Text file example', code)) return;
+    textFileName = name;
+    textFileDialog.close();
+    ideRunAll();
+  }
+
   const IDE_START =
     'DECLARE total : INTEGER\n' +
     'DECLARE i : INTEGER\n' +
@@ -14582,9 +14775,13 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   */
   let ideRun = null;
   let ideRunError = null;         // the runtime error, if one ended the run
+  let ideFileSnapshot = null;
+  let ideDriving = false;
+  let ideCommittingFiles = false;
 
   function ideFail(e) {
     ideRun = null;
+    ideFileSnapshot = null;
     ideRunError = e;
     ideSteps = []; ideEnv = null; ideAt = -1;
     const where = e.line ? `Line ${e.line}: ` : '';
@@ -14601,14 +14798,19 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     nothing left in the box is a question, not a failure.
   */
   function ideStartRun() {
+    if (ideDriving || ideCommittingFiles) return false;
     if (ideRun && ideRun.done) {
       ideStatus('This run has finished. Reset to start it again.');
       return false;
     }
     if (ideRun) return true;
+    const key = textFileKey();
+    let files = new Map();
+    try { files = readTextWorkspace(key); } catch (e) {}
     try {
       ideRun = createRun(ideSrc.value, $('ide-inputs').value,
-        { interactive: $('ide-interactive').checked });
+        { interactive: $('ide-interactive').checked, files });
+      ideFileSnapshot = { key, files };
     } catch (e) {
       return ideFail(e);
     }
@@ -14648,10 +14850,16 @@ SELECT name, score FROM Students WHERE score >= 90;`;
       const allowanceNote = r && r.allowances && r.allowances.length
         ? ` ${r.allowances.length} notation difference${r.allowances.length === 1 ? '' : 's'} accepted with benefit of doubt.`
         : '';
-      ideStatus(stopped
-        ? `Stopped after ${r.stepCount.toLocaleString()} steps. What it produced up to that point is below.`
-        : `Finished — ${r.stepCount.toLocaleString()} steps, ${r.env.output.length} line${r.env.output.length === 1 ? '' : 's'} of output.${allowanceNote}`,
-        stopped ? 'err' : 'ok');
+      const finished = `Finished — ${r.stepCount.toLocaleString()} steps, ${r.env.output.length} line${r.env.output.length === 1 ? '' : 's'} of output.${allowanceNote}`;
+      const snapshot = ideFileSnapshot;
+      ideFileSnapshot = null;
+      if (stopped) {
+        ideStatus(`Stopped after ${r.stepCount.toLocaleString()} steps. What it produced up to that point is below.`, 'err');
+      } else if (snapshot && r.env.fileChanges.size) {
+        commitRunFiles(ideRun, snapshot, finished);
+      } else {
+        ideStatus(finished, 'ok');
+      }
       const panel = $('ide-output').closest('.ide-side');
       if (currentView === 'ide' && ideResumeMode !== 'step' &&
           getComputedStyle(panel.parentElement).flexDirection === 'column') {
@@ -14662,16 +14870,42 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     return what || 'paused';
   }
 
+  async function commitRunFiles(run, snapshot, finished) {
+    ideCommittingFiles = true;
+    ideBusy(false);
+    ideStatus('Saving text files…');
+    try {
+      await updateTextWorkspace(snapshot.key, latest => {
+        for (const name of run.env.fileChanges) {
+          if (!sameTextLines(latest.get(name), snapshot.files.get(name))) {
+            throw new Error(`${name} changed in another tab. Run again with the latest version.`);
+          }
+          latest.set(name, run.env.files.get(name).lines);
+        }
+      });
+      if (ideRun === run) ideStatus(finished + ' Text files saved.', 'ok');
+    } catch (error) {
+      if (ideRun === run) ideStatus(finished + ' Text files were not saved. ' + error.message, 'err');
+    } finally {
+      ideCommittingFiles = false;
+      ideBusy(false);
+    }
+  }
+
   function ideBusy(on) {
+    ideDriving = on;
     $('ide-run').hidden = on;
-    $('ide-stop').hidden = !on;
-    ['ide-step', 'ide-continue', 'ide-reset'].forEach(id => { $(id).disabled = on; });
+    $('ide-stop').hidden = !ideRun || ideRun.done;
+    const disabled = on || ideCommittingFiles;
+    ['ide-run', 'ide-step', 'ide-continue', 'ide-reset', 'ide-text-files'].forEach(id => {
+      $(id).disabled = disabled;
+    });
   }
 
   function ideStopRun() {
-    if (!ideRun) return;
+    if (!ideRun || ideRun.done) return;
     ideRun.stop();
-    if (ideRun.waiting) { ideSettle(); }     // waiting runs are not on a timer
+    ideSettle();
   }
   // A finished or stopped run holds its result until Reset, so Step cannot
   // wander back into a program the person believes has ended.
@@ -14766,7 +15000,8 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     const before = ideRun.stepCount;
     ideRun.advance(1);
     const settled = ideSettle('paused');
-    if (settled === 'waiting' || settled === 'finished') return;
+    if (settled !== 'paused') return;
+    ideBusy(false);
     if (ideRun.stepCount === before) { ideStatus('Already at the end. Reset to start again.'); return; }
     ideStatus(`Step ${ideRun.stepCount} — line ${ideSteps[ideAt].line}`);
     ideRevealCurrent();
@@ -14784,11 +15019,12 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     ideStatus(mode === 'continue' ? 'Continuing…' : 'Running…');
     ideTab('output');
 
-    const startedAt = ideRun.stepCount;
+    const run = ideRun;
+    const startedAt = run.stepCount;
     // A breakpoint is a mark on a line, not a property of one button.
     const watching = ideBreaks.size > 0;
     const tick = () => {
-      if (!ideRun) return;
+      if (ideRun !== run || !ideDriving) return;
       const t0 = performance.now();
       let more;
 
@@ -14803,7 +15039,7 @@ SELECT name, score FROM Students WHERE score >= 90;`;
         for (;;) {
           more = ideRun.advance(1);
           const i = ideSteps.length - 1;
-          if (i >= startedAt && i > ideAt && ideSteps[i] && ideBreaks.has(ideSteps[i].line)) {
+          if (more && i >= startedAt && i > ideAt && ideSteps[i] && ideBreaks.has(ideSteps[i].line)) {
             ideAt = i;
             ideBusy(false);
             ideShowPanels(); ideCheck();
@@ -14832,6 +15068,7 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   }
 
   function ideRunAll() {
+    if (ideDriving || ideCommittingFiles) return;
     if (ideRun && ideRun.waiting) { askValue.focus(); return; }
     if (ideRun && ideRun.done) ideReset();
     ideDrive('run');
@@ -14860,7 +15097,7 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     // The run itself has to go, not just the panels: a kept run would make
     // the next Step carry on inside the program you thought you had reset.
     if (ideRun) ideRun.stop();
-    ideRun = null; ideRunError = null;
+    ideRun = null; ideRunError = null; ideFileSnapshot = null;
     ideSteps = []; ideAt = -1; ideEnv = null;
     ideAsk(null);
     ideBusy(false);
@@ -14942,7 +15179,10 @@ SELECT name, score FROM Students WHERE score >= 90;`;
       }
     }
     // A run belongs to the program that started it; editing makes it stale.
-    if (ideRun) { ideRun.stop(); ideRun = null; ideAsk(null); ideBusy(false); }
+    if (ideRun) {
+      ideRun.stop(); ideRun = null; ideFileSnapshot = null;
+      ideAsk(null); ideBusy(false);
+    }
     ideRunError = null;
     idePaintSoon();
     ideOverlay();
@@ -15139,6 +15379,45 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   }
   wireTablist($('view-ide').querySelector('.inspector-tabs'), DTABS, ideTab);
 
+  $('ide-text-files').addEventListener('click', openTextWorkspace);
+  $('ide-text-create').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!canDiscardTextEdit()) return;
+    await changeTextFile($('ide-text-name').value.trim(), () => '', true);
+    if (textFileName === $('ide-text-name').value.trim()) $('ide-text-name').value = '';
+  });
+  $('ide-text-import').addEventListener('change', event => {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file || !canDiscardTextEdit()) return;
+    if (!/\.txt$/i.test(file.name) || file.size > 1024 * 1024) {
+      say('ide-text-status', 'Choose a .txt file no larger than 1 MiB.', 'err');
+      return;
+    }
+    changeTextFile(file.name, () => file.text(), true);
+  });
+  textFileSelection.addEventListener('change', () => {
+    if (textFilePending || !canDiscardTextEdit()) { textFileSelection.value = textFileName; return; }
+    try {
+      renderTextWorkspace(readTextWorkspace(textFileKey()), textFileSelection.value);
+      say('ide-text-status', '', '');
+    } catch (error) {
+      textFileSelection.value = textFileName;
+      say('ide-text-status', 'Could not open the saved text files in this browser.', 'err');
+    }
+  });
+  $('ide-text-save').addEventListener('click', () => {
+    const content = textFileContents.value;
+    changeTextFile(textFileName, () => content, false);
+  });
+  $('ide-text-example').addEventListener('click', runTextFileExample);
+  $('ide-text-done').addEventListener('click', () => {
+    if (canDiscardTextEdit()) textFileDialog.close();
+  });
+  textFileDialog.addEventListener('cancel', event => {
+    if (textFilePending || !canDiscardTextEdit()) event.preventDefault();
+  });
+
   $('ide-run').addEventListener('click', ideRunAll);
   $('ide-stop').addEventListener('click', ideStopRun);
   $('ide-step').addEventListener('click', ideStepOnce);
@@ -15190,7 +15469,10 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   });
   $('ide-inputs').addEventListener('input', ideSave);
   $('ide-interactive').addEventListener('change', () => {
-    if (ideRun) { ideRun.stop(); ideRun = null; ideAsk(null); ideBusy(false); }
+    if (ideRun) {
+      ideRun.stop(); ideRun = null; ideFileSnapshot = null;
+      ideAsk(null); ideBusy(false);
+    }
     ideStatus($('ide-interactive').checked
       ? 'INPUT will ask you for a value when the list runs out.'
       : 'INPUT will use only the list above; running out is an error.');
@@ -15219,8 +15501,8 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   });
 
   document.addEventListener('keydown', ev => {
-    if (currentView !== 'ide') return;
-    if (ev.key === 'Escape' && ideRun) { ev.preventDefault(); ideStopRun(); return; }
+    if (currentView !== 'ide' || textFileDialog.open) return;
+    if (ev.key === 'Escape' && ideRun && !ideRun.done) { ev.preventDefault(); ideStopRun(); return; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); ideRunAll(); }
     else if (ev.key === 'F10') { ev.preventDefault(); ideStepOnce(); }
     else if (ev.key === 'F8') { ev.preventDefault(); ideContinue(); }

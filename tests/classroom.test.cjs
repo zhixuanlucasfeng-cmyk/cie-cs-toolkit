@@ -74,3 +74,21 @@ test('RETURN values and CALL/FUNCTION distinctions still produce useful errors',
   assert.throws(() => runProgram('FUNCTION Missing() RETURNS INTEGER\nOUTPUT "hi"\nENDFUNCTION\nOUTPUT Missing()', ''), /without a RETURN/);
   assert.throws(() => runProgram('PROCEDURE P()\nENDPROCEDURE\nOUTPUT P()', ''), /PROCEDURE/);
 });
+
+test('file runs copy their starting state and hidden cases start independently', () => {
+  const { gradeSubmission, questionById } = context.module.exports;
+  const read = 'DECLARE s : STRING\nOPENFILE "Students.txt" FOR READ\nWHILE NOT EOF("Students.txt") DO\nREADFILE "Students.txt", s\nOUTPUT s\nENDWHILE\nCLOSEFILE "Students.txt"';
+  const files = new Map([['Students.txt', ['Alpha']]]);
+  const append = 'OPENFILE "Students.txt" FOR APPEND\nWRITEFILE "Students.txt", "Beta"\nCLOSEFILE "Students.txt"';
+  assert.equal(runProgram(append + '\n' + read, '', {files}).env.output.join('|'), 'Alpha|Beta');
+  assert.deepEqual(files.get('Students.txt'), ['Alpha']);
+  assert.throws(() => runProgram(read, ''), /no file called Students\.txt/);
+
+  const question = {
+    ...questionById('q-larger-of-two'),
+    requiredConstructs:[],
+    hiddenCases:[{inputs:[], expect:['Beta']}, {inputs:[], expect:['Beta']}]
+  };
+  assert.equal(gradeSubmission(question, append + '\n' + read).passedCases, 2);
+  assert.equal(gradeSubmission(question, read).passedCases, 0);
+});

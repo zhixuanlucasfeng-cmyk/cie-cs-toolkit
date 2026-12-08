@@ -52,6 +52,12 @@ A failing hidden case is described in words ("when given two equal numbers") wit
 | **Sync** *(off by default)* | Optional email sign-in — a link, no password — that copies your progress between devices. Merged, not overwritten: attempts made on either device survive. Deleting the account removes the stored copy and the address; the copy in your browser stays. |
 | **Evidence** | Diagnostic scores, learning gain, retention, feedback, and an anonymised export. |
 
+### Text Files in the pseudocode IDE
+
+Open **Text Files** to create, edit or import a local `.txt` file. Select **Save file** after editing its contents. Quote literal names such as `"Students.txt"`, or supply a STRING variable. The workspace is saved in the current browser and shared by the learner’s pseudocode tabs. A successful manual Run, Step or Continue commits changes when the program reaches the end. Stopping, resetting or hitting an execution error discards the run’s pending file changes.
+
+For a quick check, choose **Text Files → Run text file example**. A new code tab writes Alpha, appends Beta and prints both lines. Run the example again with only the declaration and the READ block to check that the file survives another run. The example uses an unused name when Students.txt already exists.
+
 ## One record per course
 
 A profile is `qualification | syllabus version | exam year | level`, and every attempt, review item, diagnostic and session belongs to exactly one. Switching between IGCSE and A Level — or between AS 2026 and A Level 2028, which share topic codes — never mixes the two, and an attempt is never relabelled as belonging to a course it was not earned on. Export and import keep that ownership.
@@ -88,7 +94,7 @@ The syllabuses change, and the changes matter, so a qualification is always stor
 | Selection | `IF … THEN … ELSE … ENDIF`, `CASE OF … OTHERWISE … ENDCASE` |
 | Loops | `FOR … TO … STEP … NEXT/ENDFOR`, `WHILE … DO … ENDWHILE`, `REPEAT … UNTIL` |
 | Routines | `PROCEDURE … ENDPROCEDURE` with `CALL`, `FUNCTION … RETURNS … RETURN … ENDFUNCTION`, `BYVALUE` and `BYREF` parameters, recursion |
-| Files | `OPENFILE … FOR READ/WRITE/APPEND`, `READFILE`, `WRITEFILE`, `CLOSEFILE`, `EOF` — simulated in memory for one run |
+| Files | `OPENFILE … FOR READ/WRITE/APPEND`, `READFILE`, `WRITEFILE`, `CLOSEFILE`, `EOF` — virtual text files in the IDE, with a fresh sandbox for each practice run |
 | Input / output | `OUTPUT` (comma-joined), `INPUT` |
 | Functions | `LENGTH MID LEFT RIGHT UCASE LCASE INT ROUND` |
 

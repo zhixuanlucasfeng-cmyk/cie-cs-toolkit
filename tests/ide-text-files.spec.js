@@ -1,0 +1,182 @@
+const { test, expect } = require('@playwright/test');
+
+const readFile = (name = '"Students.txt"') => `DECLARE LineOfText : STRING
+OPENFILE ${name} FOR READ
+WHILE NOT EOF(${name}) DO
+    READFILE ${name}, LineOfText
+    OUTPUT LineOfText
+ENDWHILE
+CLOSEFILE ${name}`;
+const writeFile = (value, mode = 'WRITE') => `OPENFILE "Students.txt" FOR ${mode}
+WRITEFILE "Students.txt", "${value}"
+CLOSEFILE "Students.txt"`;
+const editor = page => page.locator('#ide-src');
+const status = page => page.locator('#ide-status');
+const output = page => page.locator('#ide-output');
+const files = page => page.getByRole('dialog', {name:'Text Files'});
+const contents = page => files(page).getByRole('textbox', {name:'File contents'});
+async function openFiles(page) {
+  await page.getByRole('button', {name:'Text Files', exact:true}).click();
+  await expect(files(page)).toBeVisible();
+}
+async function closeFiles(page) {
+  await files(page).getByRole('button', {name:'Done', exact:true}).click();
+}
+async function run(page) {
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Finished');
+}
+
+test.beforeEach(async ({page}) => {
+  await page.route('**/_vercel/insights/**', route => route.fulfill({status:204}));
+  await page.goto('/');
+});
+
+test('suggests quotes with a line number while allowing a filename variable', async ({page}) => {
+  await editor(page).fill('DECLARE NameOfFile : STRING\nOPENFILE Students.txt FOR READ');
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Line 2: File names need quotes. Try OPENFILE "Students.txt" FOR READ.');
+
+  await editor(page).fill('OPENFILE "missing.txt" FOR READ');
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Text Files');
+
+  await editor(page).fill(`DECLARE FileName : STRING
+FileName ← "Students" & ".txt"
+${writeFile('Alpha')}
+${readFile('FileName')}`);
+  await run(page);
+  await expect(output(page)).toHaveText('Alpha');
+});
+
+test('one-click example saves Alpha and Beta for another Run and after reload', async ({page}) => {
+  await editor(page).fill('OUTPUT "Keep this code"');
+  await openFiles(page);
+  await files(page).getByRole('button', {name:'Run text file example'}).click();
+  await expect(status(page)).toContainText('Finished');
+  await expect(output(page)).toHaveText('Alpha\nBeta');
+  await expect(editor(page)).toHaveValue(/WHILE NOT EOF\("Students\.txt"\) DO/);
+  await expect(page.getByRole('tab', {name:'main.csm'})).toBeVisible();
+
+  await editor(page).fill(readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('Alpha\nBeta');
+  await openFiles(page);
+  await expect(contents(page)).toHaveValue('Alpha\nBeta');
+  await closeFiles(page);
+
+  await page.reload();
+  await editor(page).fill(readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('Alpha\nBeta');
+  await editor(page).fill(writeFile('Replacement') + '\n' + readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('Replacement');
+
+  await editor(page).fill('OPENFILE "Students.txt" FOR WRITE\nCLOSEFILE "Students.txt"\nOPENFILE "Students.txt" FOR READ\nOUTPUT EOF("Students.txt")\nCLOSEFILE "Students.txt"');
+  await run(page);
+  await expect(output(page)).toHaveText('TRUE');
+  await openFiles(page);
+  await expect(contents(page)).toHaveValue('');
+  await files(page).getByRole('button', {name:'Run text file example'}).click();
+  await expect(status(page)).toContainText('Finished');
+  await expect(editor(page)).toHaveValue(/WHILE NOT EOF\("Students-2\.txt"\) DO/);
+  await openFiles(page);
+  await files(page).getByLabel('Workspace file').selectOption('Students.txt');
+  await expect(contents(page)).toHaveValue('');
+});
+
+test('creates and edits text files and imports CRLF text without an extra EOF line', async ({page}) => {
+  await openFiles(page);
+  await files(page).getByRole('textbox', {name:'New file name'}).fill('Students.txt');
+  await files(page).getByRole('button', {name:'Create', exact:true}).click();
+  await contents(page).fill('From editor');
+  await files(page).getByRole('button', {name:'Save file'}).click();
+  await expect(files(page).getByRole('status')).toContainText('Saved Students.txt');
+  await files(page).getByLabel('Import .txt').setInputFiles({
+    name:'Imported.txt', mimeType:'text/plain', buffer:Buffer.from('First\r\n\r\nLast\r\n')
+  });
+  await expect(contents(page)).toHaveValue('First\n\nLast');
+  await closeFiles(page);
+  await editor(page).fill(readFile('"Imported.txt"'));
+  await run(page);
+  await expect(output(page)).toHaveText('First\n\nLast');
+  await editor(page).fill(readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('From editor');
+});
+
+test('Stop, Reset, and runtime errors discard writes; a completed Step commits once', async ({page}) => {
+  await editor(page).fill(writeFile('Alpha'));
+  await run(page);
+  const append = writeFile('Beta', 'APPEND');
+  await editor(page).fill(append + '\nDECLARE Name : STRING\nINPUT Name');
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Waiting for a value');
+  await page.getByRole('button', {name:'Stop', exact:true}).click();
+  await expect(status(page)).toContainText('Stopped');
+
+  await editor(page).fill(append + '\nOPENFILE "Missing.txt" FOR READ');
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Line 4:');
+
+  await editor(page).fill(append);
+  const step = page.getByRole('button', {name:'Step', exact:true});
+  await step.click();
+  await step.click();
+  await page.getByRole('button', {name:'Reset', exact:true}).click();
+  await step.click();
+  await step.click();
+  await step.click();
+  await step.click();
+  await expect(status(page)).toContainText('Finished');
+  await step.click();
+  await expect(status(page)).toContainText('This run has finished');
+  await editor(page).fill(readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('Alpha\nBeta');
+});
+
+test('Practice Run and hidden marking cannot read or modify an IDE file', async ({page}) => {
+  await editor(page).fill(writeFile('Only in the IDE'));
+  await run(page);
+  await page.goto('/onboarding');
+  await page.locator('[data-qual="0478"]').click();
+  await page.getByRole('button', {name:'2027', exact:true}).click();
+  await page.getByRole('button', {name:'Start learning'}).click();
+  await page.goto('/practice');
+
+  const answer = page.getByLabel('Your pseudocode');
+  const original = await answer.inputValue();
+  await answer.fill(original + '\n' + readFile());
+  await page.locator('#btn-q-run').click();
+  await expect(page.locator('#q-status')).toContainText('no file called Students.txt');
+  await page.getByRole('button', {name:'Check answer'}).click();
+  await expect(page.getByRole('region', {name:'Review this answer'})).toContainText('no file called Students.txt');
+
+  await page.goto('/');
+  await editor(page).fill(readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('Only in the IDE');
+});
+
+test('a paused run cannot overwrite a newer file saved in another browser tab', async ({page, context}) => {
+  await editor(page).fill(writeFile('Original'));
+  await run(page);
+  await editor(page).fill(writeFile('Stale append', 'APPEND') + '\nDECLARE Name : STRING\nINPUT Name');
+  await page.locator('#ide-run').click();
+  await expect(status(page)).toContainText('Waiting for a value');
+
+  const other = await context.newPage();
+  await other.route('**/_vercel/insights/**', route => route.fulfill({status:204}));
+  await other.goto('/');
+  await editor(other).fill(writeFile('Newer'));
+  await run(other);
+
+  await page.locator('#ide-ask-value').fill('Continue');
+  await page.locator('#ide-ask-send').click();
+  await expect(status(page)).toContainText('Text files were not saved');
+  await editor(page).fill(readFile());
+  await run(page);
+  await expect(output(page)).toHaveText('Newer');
+});
