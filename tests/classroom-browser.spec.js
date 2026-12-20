@@ -83,11 +83,88 @@ for (const [label, width, height] of [['MacBook',1440,900],['Windows',1366,768],
     const after = await page.locator('#circ-out svg').boundingBox();
     expect(after.width).toBeGreaterThan(before.width);
     await page.getByRole('button',{name:'Fit circuit',exact:true}).click();
+    expect((await page.locator('#circ-out svg').boundingBox()).width).toBeCloseTo(before.width, 0);
     await page.getByRole('button',{name:'Open navigation',exact:true}).click();
     await page.getByRole('link',{name:'Editor',exact:true}).click();
     await expect(page.locator('#view-ide')).toBeVisible();
   });
 }
+test('every gate touches its wires and each inversion bubble sits on the tip', async ({page}) => {
+  await page.goto('/logic');
+  const expr = page.locator('#expr');
+  for (const source of ['NOT A', 'NOT NOT A', 'A AND B', 'A NAND B', 'A OR B', 'A NOR B', 'A XOR B', '(A XOR B) AND NOT C']) {
+    await expr.fill(source);
+    await expr.press('Enter');
+    const gaps = await page.locator('#circ-out svg').evaluate(svg => {
+      const bodies = [...svg.querySelectorAll('path.gate:not(.xor-arc)')];
+      const wires = [...svg.querySelectorAll('path.wire')];
+      const starts = wires.map(w => w.getPointAtLength(0));
+      const ends = wires.map(w => w.getPointAtLength(w.getTotalLength()));
+      const gaps = [];
+      for (const gate of bodies) {
+        const box = gate.getBBox();
+        const tip = new DOMPoint(box.x + box.width, box.y + box.height / 2);
+        const bubble = [...svg.querySelectorAll('circle.gate')].find(c => c.isPointInStroke(tip));
+        if (['NOT', 'NAND', 'NOR'].includes(gate.dataset.op) !== !!bubble) gaps.push('inversion bubble');
+        if (!starts.some(point => (bubble || gate).isPointInStroke(point))) gaps.push('output');
+        const inputs = ends.filter(point => gate.isPointInStroke(point));
+        if (inputs.length !== (gate.dataset.op === 'NOT' ? 1 : 2)) gaps.push('input');
+      }
+      return gaps;
+    });
+    expect(gaps, source).toEqual([]);
+  }
+});
+
+test('a multi-stage circuit labels each signal once and follows the active truth row', async ({page}) => {
+  await page.setViewportSize({width:1366, height:768});
+  await page.goto('/logic');
+  const expr = page.locator('#expr');
+  await expr.fill('((A XOR B) AND NOT C) OR D');
+  await expr.press('Enter');
+  await expect(page.locator('#circ-out .sig')).toHaveCount(7);
+  await expect(page.locator('#circ-out .junction')).toHaveCount(0);
+  await page.locator('button[data-input="A"]').click();
+  await expect(page.locator('#logic-output')).toHaveText('Q = 1');
+  const row = page.locator('#tt-out tr.is-live');
+  await expect(row).toHaveAttribute('data-row', '8');
+  await expect(row).toBeInViewport({ratio:0.95});
+  await page.locator('button[data-input="C"]').press('Space');
+  await expect(page.locator('#logic-output')).toHaveText('Q = 0');
+  await expect(row).toHaveAttribute('data-row', '10');
+  await expect(row).toBeInViewport({ratio:0.95});
+  await expr.fill('A AND NOT A');
+  await expr.press('Enter');
+  await expect(page.locator('#circ-out .junction')).toHaveCount(1);
+  await expr.fill('A');
+  await expr.press('Enter');
+  await expect(page.locator('#tt-out th')).toHaveText(['A', 'Q']);
+  await expect(page.locator('#tt-out tr.is-live td')).toHaveText(['0', '0']);
+});
+
+test('the desktop editor fills the workspace above the guide', async ({page}) => {
+  await page.setViewportSize({width:1366, height:768});
+  await page.goto('/');
+  expect((await page.locator('#ide-src').boundingBox()).height).toBeGreaterThan(400);
+  await expect(page.locator('#pseudocode-guide-h')).not.toBeInViewport();
+});
+
+test('opening the Logic URL immediately after typing keeps the last edit', async ({page}) => {
+  await page.goto('/');
+  const idle = await page.context().newPage();
+  await idle.goto('/');
+  const code = 'OUTPUT "Last edit"';
+  await page.locator('#ide-src').fill(code);
+  await page.goto('/logic');
+  // Navigating an untouched tab must not write its stale copy over the saved edit.
+  await idle.goto('/logic');
+  await idle.close();
+  await page.reload();
+  await page.getByRole('button', {name:'Open navigation'}).click();
+  await page.getByRole('link', {name:'Editor', exact:true}).click();
+  await expect(page.locator('#ide-src')).toHaveValue(code);
+});
+
 test('editing an expression never leaves a stale circuit or stale table active', async ({page})=>{
   await page.goto('/logic');
   await page.getByLabel('Expression',{exact:true}).fill('A AND');
