@@ -205,3 +205,99 @@ test('portrait tablet uses the whole editor width and stacks the circuit over it
   expect(table.y).toBeGreaterThan(diagram.y + diagram.height);
   expect(diagram.width).toBeGreaterThan(990);
 });
+
+test('a decision can be rerouted by dragging, tapping and keyboard without rewriting the program', async ({page}) => {
+  await page.setViewportSize({width:1366,height:850});
+  await page.goto('/');
+  await page.locator('#rail-nav').getByRole('link',{name:'Flowchart',exact:true}).click();
+  await expect(page).toHaveURL(/\/flowchart$/);
+  await expect(page.locator('#rail')).toBeHidden();
+  const canvas = page.locator('#flow-builder-canvas');
+  expect((await canvas.boundingBox()).width).toBeGreaterThan(900);
+  await page.locator('#flow-example').click();
+  const code = await page.locator('#flow-builder-code').textContent();
+  expect(code).toContain('IF score >= 50 THEN');
+  const yes = canvas.locator('[data-flow-arm="yes"]'), no = canvas.locator('[data-flow-arm="no"]');
+  const diamond = await canvas.locator('[aria-label^="Decision:"] polygon').boundingBox();
+  const start = await yes.locator('.arm-label').boundingBox();
+  const dragDown = async () => {
+    await page.mouse.move(start.x+start.width/2, start.y+start.height/2);
+    await page.mouse.down();
+    await page.mouse.move(diamond.x+diamond.width/2,diamond.y+diamond.height+18,{steps:8});
+    await expect(yes).toHaveAttribute('data-side','down');
+  };
+  await dragDown();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(yes).toHaveAttribute('data-side','left');
+  await dragDown();
+  await page.mouse.up();
+  await expect(yes).toHaveAttribute('data-side','down');
+  await expect(no).toHaveAttribute('data-side','right');
+  await page.locator('#flow-undo').click();
+  await expect(yes).toHaveAttribute('data-side','left');
+  await page.locator('#flow-redo').click();
+  await expect(yes).toHaveAttribute('data-side','down');
+  const tap = await no.locator('.arm-label').boundingBox();
+  if (await page.evaluate(()=>navigator.maxTouchPoints > 0)) {
+    await page.touchscreen.tap(tap.x+tap.width/2, tap.y+tap.height/2);
+  } else await no.locator('.arm-label').click();
+  await expect(yes).toHaveAttribute('data-side','right');
+  await expect(no).toHaveAttribute('data-side','down');
+  await no.press('ArrowLeft');
+  await expect(no).toHaveAttribute('data-side','left');
+  await expect(no).toBeFocused();
+  await page.getByRole('button',{name:'Yes down',exact:true}).click();
+  await expect(yes).toHaveAttribute('data-side','down');
+  await expect(no).toHaveAttribute('data-side','left');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.locator('#flow-example').click();
+  await page.reload();
+  await expect(yes).toHaveAttribute('data-side','down');
+  await expect(no).toHaveAttribute('data-side','left');
+  expect(await page.locator('#flow-builder-code').textContent()).toBe(code);
+});
+
+test('Convert shortcuts open the flowchart only on activation and small landscape screens show both labels', async ({page}) => {
+  await page.setViewportSize({width:568,height:320});
+  await page.goto('/pseudocode-tools');
+  await page.locator('#tab-tt').click();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#tab-flow-build')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#tab-flow')).toBeFocused();
+  await expect(page).toHaveURL(/\/pseudocode-tools$/);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#flow-svg svg')).toBeVisible();
+  await page.locator('#tab-flow-editor').click();
+  await page.locator('#flow-example').click();
+  for (const side of ['yes','no']) {
+    await expect(page.locator(`#flow-builder-canvas [data-flow-arm=${side}] .arm-label`)).toBeInViewport({ratio:0.95});
+  }
+});
+
+test('flowchart focus mode fills narrow screens and both charts have their own arrowheads', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/flowchart');
+  await expect(page.locator('#view-flowchart')).toBeVisible();
+  await page.locator('#flow-example').click();
+  await page.locator('#flow-fullscreen').click();
+  const canvas = page.locator('#flow-builder-canvas');
+  await expect(page.locator('#flow-fullscreen')).toHaveAttribute('aria-pressed','true');
+  expect((await canvas.boundingBox()).height).toBeGreaterThan(550);
+  await page.locator('#flow-zoom-in').click();
+  await page.locator('#flow-fit').click();
+  const svg = await canvas.locator('svg').boundingBox();
+  const box = await canvas.boundingBox();
+  expect(svg.width).toBeLessThanOrEqual(box.width+1);
+  expect(svg.height).toBeLessThanOrEqual(box.height+1);
+  await page.locator('#flow-fullscreen').click();
+  await page.locator('#tab-flow-code').click();
+  await expect(page.locator('#flow-svg svg')).toBeVisible();
+  expect(await page.locator('svg.flow polyline[marker-end]').evaluateAll(lines =>
+    lines.length > 5 && lines.every(line => {
+      const id = line.getAttribute('marker-end').slice(5,-1);
+      return document.getElementById(id)?.ownerSVGElement === line.ownerSVGElement;
+    }))).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

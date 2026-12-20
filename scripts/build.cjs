@@ -36,7 +36,7 @@ for (const [view, page] of Object.entries(pages)) {
     .replace(`class="view" id="view-${view}"`, `class="view is-active" id="view-${view}"`);
   html = html.replace('<div role="list" aria-labelledby="rail-nav-label" id="rail-nav"></div>',
     '<div role="list" aria-labelledby="rail-nav-label" id="rail-nav">'+
-    ['ide','practice','lab-pseudocode','lab-logic','lab-sql','lab-assembly','progress','settings'].map(v =>
+    ['ide','practice','lab-pseudocode','flowchart','lab-logic','lab-sql','lab-assembly','progress','settings'].map(v =>
       `<div role="listitem"><a class="rail-item" data-go="${v}" href="${pages[v].path}">${esc(pages[v].label)}</a></div>`).join('')+'</div>');
   fs.writeFileSync(path.join(out, page.path === '/' ? 'index.html' : page.path.slice(1)+'.html'), html);
 }

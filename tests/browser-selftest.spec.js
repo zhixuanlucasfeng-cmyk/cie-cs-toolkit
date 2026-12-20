@@ -185,6 +185,30 @@ test('a student can swap the visible Yes and No sides of a decision', async ({ p
   await expect(page.getByLabel('Generated Cambridge pseudocode')).toContainText('IF value = 0 THEN');
 });
 
+test('a touch drag on a decision moves the branch instead of scrolling the drawing', async ({ browser, browserName, baseURL }) => {
+  test.skip(browserName !== 'chromium', 'Playwright exposes touch-drag input through Chromium CDP.');
+  const page = await browser.newPage({hasTouch:true, isMobile:true, viewport:{width:390,height:844}});
+  try {
+    await page.goto(baseURL + '/flowchart');
+    await page.locator('#flow-example').tap();
+    const arm = page.locator('#flow-builder-canvas [data-flow-arm=yes]');
+    const label = await arm.locator('.arm-label').boundingBox();
+    const diamond = await page.locator('#flow-builder-canvas .flow-diamond').boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const x = label.x + label.width/2, y = label.y + label.height/2;
+    const dx = diamond.x + diamond.width/2 - x, dy = diamond.y + diamond.height + 14 - y;
+    await touch('touchStart',[{x,y}]);
+    for (let i=1; i<=8; i++) await touch('touchMove',[{x:x+dx*i/8, y:y+dy*i/8}]);
+    await touch('touchEnd',[]);
+    await expect(arm).toHaveAttribute('data-side','down');
+    await page.locator('#flow-undo').tap();
+    await expect(arm).toHaveAttribute('data-side','left');
+  } finally {
+    await page.close();
+  }
+});
+
 test('a student builds, runs and restores a flowchart', async ({ page }) => {
   await page.goto('/#/lab-pseudocode');
   await page.getByRole('tab', { name:'Build a flowchart' }).click();
