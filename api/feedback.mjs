@@ -8,53 +8,38 @@ const reply = (status, data = {}) => Response.json(data, {status, headers:{
   'Cache-Control':'private, no-store', 'X-Robots-Tag':'noindex', 'X-Content-Type-Options':'nosniff'
 }});
 
-// Send only fixed labels, the inbox link and the receipt to the mail service.
-async function notifyOwner(email, category, id) {
-  const receipt = id.slice(0, 10);
-  const labels = {bug:'Something broke', result:'Unexpected result', feature:'Feature request', other:'Other feedback'};
-  const topic = labels[category];
-  const subject = '[DryRun] ' + topic + ' #' + receipt;
-  const inbox = 'https://dryruncs.com/feedback-inbox';
-  // Pick one provider per report. Never fail over after a possible delivery.
-  const resend = process.env.RESEND_API_KEY?.trim();
-  const url = resend ? 'https://api.resend.com/emails' : 'https://formsend.co/functions/handleSubmission';
-  const headers = {Accept:'application/json', 'Content-Type':'application/json',
-    'User-Agent':'DryRunCS/1.0 feedback notifier (https://dryruncs.com)'};
-  if (resend) {
-    headers.Authorization = 'Bearer ' + resend;
-    headers['Idempotency-Key'] = 'dryrun-feedback/' + hash('mail:' + id);
-  }
-  const body = JSON.stringify(resend ? {
-    from:'DryRun <onboarding@resend.dev>', to:[email], subject,
-    text:topic + ' · Receipt #' + receipt + '\n\nOpen the private inbox to read the report.\n' + inbox
-  } : {
-    _email:email, _subject:subject, Category:topic, Receipt:'#' + receipt, Inbox:inbox
-  });
+// Google Forms emails its owner. Never send it the report or the student's request headers.
+async function notifyOwner(form, category, receipt) {
+  const [, formId, field] = form;
+  const url = 'https://docs.google.com/forms/d/e/' + formId + '/formResponse';
+  const topic = {bug:'Bug', result:'Result', feature:'Feature', other:'Other'}[category];
+  const body = new URLSearchParams({['entry.' + field]:topic + ' #' + receipt});
   let failure;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await fetch(url, {
-        method:'POST', headers, body, redirect:'error', signal:AbortSignal.timeout(15000)
+        method:'POST', body, redirect:'error', signal:AbortSignal.timeout(15000)
       });
       failure = 'HTTP ' + response.status;
       if (response.ok) {
-        const result = await response.json().catch(() => null);
-        if (resend ? result?.id : result?.success === true && !result.is_spam && result.email?.queued > 0) {
-          console.info('Feedback email ' + (resend ? 'accepted' : 'queued') + ' for #' + receipt);
+        // A rejected response can return the form itself with HTTP 200.
+        const html = await response.text();
+        if (html.includes('>DryRun receipt recorded.<') && !/<form\b/i.test(html)) {
+          console.info('Feedback alert recorded for #' + receipt);
           return;
         }
-        failure = result ? 'not queued' : 'invalid response';
+        failure = 'missing confirmation';
       }
-      if (response.status !== 429 && response.status < 500) break;
+      break;
     } catch (error) {
-      // Only Resend can deduplicate a retry after an ambiguous timeout.
+      // No idempotency key at Forms. Retry only when no request could have arrived.
       const beforeSend = ['UND_ERR_CONNECT_TIMEOUT','ECONNREFUSED','EAI_AGAIN'].includes(error.cause?.code);
       failure = beforeSend ? 'connect' : error.name === 'TimeoutError' ? 'timeout' : 'network';
-      if (!beforeSend && !resend) break;
+      if (!beforeSend || attempt) break;
+      await new Promise(resolve => setTimeout(resolve, 1000));
     }
-    if (!attempt) await new Promise(resolve => setTimeout(resolve, 1500));
   }
-  console.error('Feedback email not confirmed for #' + receipt + ' (' + failure + ')');
+  console.error('Feedback alert not confirmed for #' + receipt + ' (' + failure + ')');
 }
 
 // A short burst guard per warm instance. Neither addresses nor counters go into Blob.
@@ -114,8 +99,8 @@ export async function POST(request) {
     }
     return reply(503);
   }
-  const email = process.env.FEEDBACK_NOTIFY_EMAIL?.trim();
-  if (/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email)) waitUntil(notifyOwner(email, report.category, id));
+  const form = /^([A-Za-z0-9_-]{20,180}):([0-9]{1,14})$/.exec(process.env.FEEDBACK_GOOGLE_FORM?.trim() || '');
+  if (form) waitUntil(notifyOwner(form, report.category, receipt));
   return reply(201, {receipt});
 }
 

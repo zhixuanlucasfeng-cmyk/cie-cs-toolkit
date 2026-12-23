@@ -16,6 +16,7 @@ test('sending feedback uses only DryRun, even with an old mail provider header',
     return route.continue();
   });
   await page.click('#ide-feedback');
+  await expect(page.locator('#feedback-dialog')).toContainText('Google Forms gets only the topic and receipt number');
   await expect(page.locator('#feedback-dialog')).toContainText('Your message and code stay in the private inbox');
   await page.fill('#feedback-message','Private feedback');
   await page.click('#feedback-submit');
