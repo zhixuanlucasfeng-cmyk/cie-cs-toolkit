@@ -102,6 +102,9 @@ test('only newly saved feedback notifies the owner and only with non-private met
   assert.equal(address,'https://formsubmit.co/ajax/'+process.env.FEEDBACK_FORM_ID);
   assert.equal(options.method,'POST');
   assert.equal(options.redirect,'error');
+  assert.match(options.headers['User-Agent'],/^DryRunCS\//);
+  assert.equal(options.headers.Origin,site);
+  assert.equal(options.headers.Referer,site+'/');
   assert.deepEqual(JSON.parse(options.body),{
     _subject:'[DryRun] Feature request #'+receipt,
     Category:'Feature request',Receipt:'#'+receipt,Inbox:site+'/feedback-inbox'
@@ -160,4 +163,18 @@ test('a temporary provider failure retries the same notification without writing
   assert.equal(files.size,size+1);
   assert.equal(send.mock.callCount(),2);
   assert.equal(send.mock.calls[0].arguments[1].body,send.mock.calls[1].arguments[1].body);
+});
+
+test('a provider refusal is redacted and never retried',async t => {
+  process.env.FEEDBACK_FORM_ID = 'e'.repeat(32);
+  t.after(() => { delete process.env.FEEDBACK_FORM_ID; });
+  const log = t.mock.method(console,'error',()=>{});
+  const send = t.mock.method(globalThis,'fetch',async () => new Response(process.env.FEEDBACK_FORM_ID,
+    {status:403,headers:{'cf-mitigated':'challenge'}}));
+  const result = await post({...report,nonce:randomUUID()},{'x-real-ip':'192.0.2.2'});
+  assert.equal(result.status,201);
+  const {receipt} = await result.json();
+  await Promise.all(deliveries);
+  assert.equal(send.mock.callCount(),1);
+  assert.deepEqual(log.mock.calls[0].arguments,['Feedback email not confirmed for #'+receipt+' (HTTP 403 challenge)']);
 });

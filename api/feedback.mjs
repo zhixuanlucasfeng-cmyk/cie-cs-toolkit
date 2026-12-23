@@ -21,9 +21,15 @@ async function notifyOwner(form, category, receipt) {
       const response = await fetch('https://formsubmit.co/ajax/' + form, {
         method:'POST', body, redirect:'error', signal:AbortSignal.timeout(105000),
         headers:{Accept:'application/json', 'Content-Type':'application/json',
+          'User-Agent':'DryRunCS/1.0 feedback notifier (https://dryruncs.com)',
           Origin:'https://dryruncs.com', Referer:'https://dryruncs.com/'}
       });
       failure = 'HTTP ' + response.status;
+      if (response.status === 403) {
+        // Report the type of refusal without exposing the response or form ID.
+        failure += response.headers.get('cf-mitigated') === 'challenge' ? ' challenge'
+          : response.headers.get('content-type')?.includes('json') ? ' JSON' : ' page';
+      }
       if (response.ok) {
         const result = await response.json().catch(() => null);
         if (result?.success === true || result?.success === 'true') return;
