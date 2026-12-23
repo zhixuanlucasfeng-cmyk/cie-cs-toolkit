@@ -1,11 +1,39 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { get, list, put } from '@vercel/blob';
+import { waitUntil } from '@vercel/functions';
 
 const prefix = 'feedback/v1/';
 const hash = text => createHash('sha256').update(text).digest('hex');
 const reply = (status, data = {}) => Response.json(data, {status, headers:{
   'Cache-Control':'private, no-store', 'X-Robots-Tag':'noindex', 'X-Content-Type-Options':'nosniff'
 }});
+
+// Send only fixed labels and the short receipt. The private report never leaves Blob.
+async function notifyOwner(form, category, receipt) {
+  const labels = {bug:'Something broke', result:'Unexpected result', feature:'Feature request', other:'Other feedback'};
+  const body = JSON.stringify({
+    _subject:'[DryRun] ' + labels[category] + ' #' + receipt,
+    Category:labels[category], Receipt:'#' + receipt, Inbox:'https://dryruncs.com/feedback-inbox'
+  });
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch('https://formsubmit.co/ajax/' + form, {
+        method:'POST', body, redirect:'error', signal:AbortSignal.timeout(45000),
+        headers:{Accept:'application/json', 'Content-Type':'application/json',
+          Origin:'https://dryruncs.com', Referer:'https://dryruncs.com/'}
+      });
+      if (response.ok) {
+        const {success} = await response.json();
+        if (success === true || success === 'true') return;
+      }
+      if (attempt || (response.status !== 429 && response.status < 500)) break;
+      await new Promise(resolve => setTimeout(resolve, 1500));
+    }
+  } catch {
+    // A lost response can mean the email was sent. Never log the private endpoint.
+  }
+  console.error('Feedback email not confirmed for #' + receipt);
+}
 
 // A short burst guard per warm instance. Neither addresses nor counters go into Blob.
 const bursts = new Map();
@@ -47,17 +75,26 @@ export async function POST(request) {
   }
   if (tooMany(request)) return reply(429);
 
-  // A retry after a lost response writes the same report, never a second inbox item.
+  // Only the first successful create can trigger a notification.
   const json = JSON.stringify(report);
   const id = hash(data.nonce + json);
+  const receipt = id.slice(0, 10);
+  const path = prefix + id + '.json';
   try {
-    await put(prefix + id + '.json', json, {
-      access:'private', contentType:'application/json', allowOverwrite:true, addRandomSuffix:false
+    await put(path, json, {
+      access:'private', contentType:'application/json', allowOverwrite:false, addRandomSuffix:false
     });
-    return reply(201, {receipt:id.slice(0, 10)});
   } catch {
+    // A client may be retrying after losing its receipt. Verify the original write.
+    const existing = await get(path, {access:'private', useCache:false}).catch(() => null);
+    if (existing?.stream && await new Response(existing.stream).text().catch(() => null) === json) {
+      return reply(201, {receipt});
+    }
     return reply(503);
   }
+  const form = process.env.FEEDBACK_FORM_ID;
+  if (/^[a-f0-9]{32}$/.test(form)) waitUntil(notifyOwner(form, report.category, receipt));
+  return reply(201, {receipt});
 }
 
 export async function GET(request) {

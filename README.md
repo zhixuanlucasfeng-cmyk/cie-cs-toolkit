@@ -58,6 +58,10 @@ Choose **Feedback** beside Run. The site owner receives your topic and message w
 
 The owner opens `/feedback-inbox` and enters the separate inbox key. Match the receipt to the student's report, use **Refresh** to check new submissions and **Lock** to clear the view. The page has no analytics or persistent login. Keep the key in a private password manager. The inbox never needs your Vercel token.
 
+New reports trigger an owner email after the private write succeeds. Only the category, receipt and inbox link go to FormSubmit. The message, optional code, role and rating stay in the private inbox. A browser retry with the same receipt does not trigger another alert. The inbox remains available even if mail delivery fails.
+
+To change recipients, activate a [FormSubmit endpoint](https://formsubmit.co/) for the new mailbox using the site origin `https://dryruncs.com/`. Set the 32-character form identifier from the confirmation email as the sensitive production variable `FEEDBACK_FORM_ID` in Vercel and redeploy. Never put it in the client bundle. Remove that variable and redeploy to disable alerts. Send a test report and match its receipt in both inboxes. Check function logs for `Feedback email not confirmed` if an alert is missing.
+
 For deployment use a private Vercel Blob store with `BLOB_READ_WRITE_TOKEN`. Reports live under `feedback/v1/`, separate from the anonymous visit counts. The server expects `FEEDBACK_KEY_SHA256` to be the lowercase SHA-256 hex digest of a random 32-byte base64url key (43 characters without padding). Hash just the key, excluding any trailing newline. Rotate by replacing the digest and redeploying. Keep the raw key outside the repository. Only the production origin in `api/feedback.mjs` may submit from a browser. The in-memory burst limit applies per instance. Inspect or remove individual reports in the private store using the receipt prefix.
 
 ### Editing pseudocode
