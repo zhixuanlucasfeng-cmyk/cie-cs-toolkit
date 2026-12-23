@@ -9,35 +9,48 @@ const reply = (status, data = {}) => Response.json(data, {status, headers:{
 }});
 
 // Send only fixed labels, the inbox link and the receipt to the mail service.
-async function notifyOwner(email, category, receipt) {
+async function notifyOwner(email, category, id) {
+  const receipt = id.slice(0, 10);
   const labels = {bug:'Something broke', result:'Unexpected result', feature:'Feature request', other:'Other feedback'};
-  const body = JSON.stringify({
-    _email:email, _subject:'[DryRun] ' + labels[category] + ' #' + receipt,
-    Category:labels[category], Receipt:'#' + receipt, Inbox:'https://dryruncs.com/feedback-inbox'
+  const topic = labels[category];
+  const subject = '[DryRun] ' + topic + ' #' + receipt;
+  const inbox = 'https://dryruncs.com/feedback-inbox';
+  // Pick one provider per report. Never fail over after a possible delivery.
+  const resend = process.env.RESEND_API_KEY?.trim();
+  const url = resend ? 'https://api.resend.com/emails' : 'https://formsend.co/functions/handleSubmission';
+  const headers = {Accept:'application/json', 'Content-Type':'application/json',
+    'User-Agent':'DryRunCS/1.0 feedback notifier (https://dryruncs.com)'};
+  if (resend) {
+    headers.Authorization = 'Bearer ' + resend;
+    headers['Idempotency-Key'] = 'dryrun-feedback/' + hash('mail:' + id);
+  }
+  const body = JSON.stringify(resend ? {
+    from:'DryRun <onboarding@resend.dev>', to:[email], subject,
+    text:topic + ' · Receipt #' + receipt + '\n\nOpen the private inbox to read the report.\n' + inbox
+  } : {
+    _email:email, _subject:subject, Category:topic, Receipt:'#' + receipt, Inbox:inbox
   });
   let failure;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch('https://formsend.co/functions/handleSubmission', {
-        method:'POST', body, redirect:'error', signal:AbortSignal.timeout(15000),
-        headers:{Accept:'application/json', 'Content-Type':'application/json',
-          'User-Agent':'DryRunCS/1.0 feedback notifier (https://dryruncs.com)'}
+      const response = await fetch(url, {
+        method:'POST', headers, body, redirect:'error', signal:AbortSignal.timeout(15000)
       });
       failure = 'HTTP ' + response.status;
       if (response.ok) {
         const result = await response.json().catch(() => null);
-        if (result?.success === true && !result.is_spam && result.email?.queued > 0) {
-          console.info('Feedback email queued for #' + receipt);
+        if (resend ? result?.id : result?.success === true && !result.is_spam && result.email?.queued > 0) {
+          console.info('Feedback email ' + (resend ? 'accepted' : 'queued') + ' for #' + receipt);
           return;
         }
         failure = result ? 'not queued' : 'invalid response';
       }
       if (response.status !== 429 && response.status < 500) break;
     } catch (error) {
-      // Retry a failed connection, but do not resend after an ambiguous timeout.
+      // Only Resend can deduplicate a retry after an ambiguous timeout.
       const beforeSend = ['UND_ERR_CONNECT_TIMEOUT','ECONNREFUSED','EAI_AGAIN'].includes(error.cause?.code);
       failure = beforeSend ? 'connect' : error.name === 'TimeoutError' ? 'timeout' : 'network';
-      if (!beforeSend) break;
+      if (!beforeSend && !resend) break;
     }
     if (!attempt) await new Promise(resolve => setTimeout(resolve, 1500));
   }
@@ -102,7 +115,7 @@ export async function POST(request) {
     return reply(503);
   }
   const email = process.env.FEEDBACK_NOTIFY_EMAIL?.trim();
-  if (/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email)) waitUntil(notifyOwner(email, report.category, receipt));
+  if (/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email)) waitUntil(notifyOwner(email, report.category, id));
   return reply(201, {receipt});
 }
 

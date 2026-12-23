@@ -7,6 +7,7 @@ const files = new Map();
 const deliveries = [];
 let storageOffline = false;
 delete process.env.FEEDBACK_NOTIFY_EMAIL;
+delete process.env.RESEND_API_KEY;
 mock.module('@vercel/functions', {namedExports:{
   waitUntil(task) { deliveries.push(task); }
 }});
@@ -188,4 +189,47 @@ test('an unconfigured or malformed delivery address never sends or exposes priva
   await Promise.all(deliveries);
   assert.equal(send.mock.callCount(),0);
   assert.deepEqual(Object.keys(await response.json()),['receipt']);
+});
+
+test('a configured Resend integration is exclusive and retries with the same idempotency key',async t => {
+  process.env.FEEDBACK_NOTIFY_EMAIL = 'owner@example.com';
+  process.env.RESEND_API_KEY = 'unit-test-only';
+  t.after(() => { delete process.env.FEEDBACK_NOTIFY_EMAIL; delete process.env.RESEND_API_KEY; });
+  const info = t.mock.method(console,'info',()=>{});
+  const send = t.mock.method(globalThis,'fetch',async () => Response.json({id:randomUUID()}));
+  send.mock.mockImplementationOnce(async () => { throw new DOMException('timed out','TimeoutError'); });
+  const submission = {...report,nonce:randomUUID(),includeCode:true,code:'private code',message:'private report'};
+  const response = await post(submission,{'x-real-ip':'192.0.2.4'});
+  assert.equal(response.status,201);
+  const {receipt} = await response.json();
+  await Promise.all(deliveries);
+  assert.equal(send.mock.callCount(),2);
+  const [first,second] = send.mock.calls.map(c => c.arguments);
+  assert.equal(first[0],'https://api.resend.com/emails');
+  assert.equal(second[0],first[0]);
+  assert.equal(first[1].headers.Authorization,'Bearer unit-test-only');
+  assert.match(first[1].headers['Idempotency-Key'],/^dryrun-feedback\/[a-f0-9]{64}$/);
+  assert.equal(second[1].headers['Idempotency-Key'],first[1].headers['Idempotency-Key']);
+  assert.equal(first[1].body,second[1].body);
+  assert.deepEqual(JSON.parse(first[1].body),{
+    from:'DryRun <onboarding@resend.dev>', to:['owner@example.com'],
+    subject:'[DryRun] Feature request #'+receipt,
+    text:'Feature request · Receipt #'+receipt+'\n\nOpen the private inbox to read the report.\n'+site+'/feedback-inbox'
+  });
+  assert.deepEqual(info.mock.calls[0].arguments,['Feedback email accepted for #'+receipt]);
+});
+
+test('a rejected Resend request stays private and does not switch providers',async t => {
+  process.env.FEEDBACK_NOTIFY_EMAIL = 'owner@example.com';
+  process.env.RESEND_API_KEY = 'unit-test-only';
+  t.after(() => { delete process.env.FEEDBACK_NOTIFY_EMAIL; delete process.env.RESEND_API_KEY; });
+  const log = t.mock.method(console,'error',()=>{});
+  const send = t.mock.method(globalThis,'fetch', async () => Response.json({message:process.env.FEEDBACK_NOTIFY_EMAIL},{status:403}));
+  const response = await post({...report,nonce:randomUUID()},{'x-real-ip':'192.0.2.5'});
+  assert.equal(response.status,201);
+  const {receipt} = await response.json();
+  await Promise.all(deliveries);
+  assert.equal(send.mock.callCount(),1);
+  assert.equal(send.mock.calls[0].arguments[0],'https://api.resend.com/emails');
+  assert.deepEqual(log.mock.calls[0].arguments,['Feedback email not confirmed for #'+receipt+' (HTTP 403)']);
 });
