@@ -92,10 +92,14 @@ test('creates and edits text files and imports CRLF text without an extra EOF li
   await files(page).getByRole('button', {name:'Create', exact:true}).click();
   await contents(page).fill('From editor');
   await files(page).getByRole('button', {name:'Save file'}).click();
+  // Creating the file already showed "Saved Students.txt". Wait for the edit to commit.
+  const importFile = files(page).getByLabel('Import .txt');
+  await expect(importFile).toBeEnabled();
   await expect(files(page).getByRole('status')).toContainText('Saved Students.txt');
-  await files(page).getByLabel('Import .txt').setInputFiles({
+  await importFile.setInputFiles({
     name:'Imported.txt', mimeType:'text/plain', buffer:Buffer.from('First\r\n\r\nLast\r\n')
   });
+  await expect(files(page).getByRole('status')).toContainText('Saved Imported.txt');
   await expect(contents(page)).toHaveValue('First\n\nLast');
   await closeFiles(page);
   await editor(page).fill(readFile('"Imported.txt"'));

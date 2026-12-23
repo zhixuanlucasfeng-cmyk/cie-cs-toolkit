@@ -48,6 +48,7 @@ test('Auto-fix preserves filenames, strings and comparisons and never invents a 
   await expect(status).toContainText('Line 2: Expected an upper bound after TO');
   await editor.fill('OUTPUT unknown');
   await page.click('#ide-run');
+  await expect(status).toContainText('Line 1: Variable unknown is not declared');
   const error = await status.textContent();
   await page.click('#ide-autofix');
   await expect(status).toHaveText(error);
