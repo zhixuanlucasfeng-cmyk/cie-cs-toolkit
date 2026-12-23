@@ -1,4 +1,5 @@
 import {mock, test} from 'node:test';
+import worker from '../workers/feedback-mail.mjs';
 import assert from 'node:assert/strict';
 import {createHash, randomBytes, randomUUID} from 'node:crypto';
 
@@ -7,6 +8,8 @@ const files = new Map();
 const deliveries = [];
 let storageOffline = false;
 delete process.env.FEEDBACK_GOOGLE_FORM;
+delete process.env.FEEDBACK_MAILER_URL;
+delete process.env.FEEDBACK_MAILER_KEY;
 mock.module('@vercel/functions', {namedExports:{
   waitUntil(task) { deliveries.push(task); }
 }});
@@ -206,4 +209,148 @@ test('invalid or absent form settings never send, redirect or prevent an inbox s
   }
   await Promise.all(deliveries);
   assert.equal(send.mock.callCount(),0);
+});
+
+const mailUrl = 'https://dryrun-feedback-mail.example.workers.dev';
+const mailKey = randomBytes(32).toString('base64url');
+const owner = 'owner@example.com';
+const direct = {emailCopy:true, nonce:randomUUID(), category:'bug', includeCode:true,
+  message:'My output is <b>different</b> & I expected 12.\nSecond line.',
+  code:'IF A < B THEN\n    OUTPUT "A & B"\nENDIF'};
+
+function setupMailer(t, send) {
+  process.env.FEEDBACK_MAILER_URL = mailUrl;
+  process.env.FEEDBACK_MAILER_KEY = mailKey;
+  t.after(() => { delete process.env.FEEDBACK_MAILER_URL; delete process.env.FEEDBACK_MAILER_KEY; });
+  return setupAlerts(t,send);
+}
+
+function captureMail(t) {
+  const sent = [];
+  const recorder = setupMailer(t,(url,options) => worker.fetch(new Request(url,options),{
+    MAILER_KEY:mailKey, OWNER_EMAIL:owner,
+    EMAIL:{send:async m => { sent.push(m); return {messageId:'accepted'}; }}
+  }));
+  return {...recorder,sent};
+}
+
+test('a new save emails the exact message and opted-in code once to the fixed owner',async t => {
+  const {send,info,error,sent} = captureMail(t);
+  const submission = {...direct,to:'other@example.com',subject:'ignore',files:['hidden'],inputs:'secret'};
+  const headers = {'x-real-ip':'192.0.2.10'};
+  const first = await post(submission,headers);
+  const {receipt} = await first.json();
+  assert.equal(first.status,201);
+  assert.equal((await (await post(submission,headers)).json()).receipt,receipt);
+  await Promise.all(deliveries);
+  assert.equal(send.mock.callCount(),1);
+  const [url,opts] = send.mock.calls[0].arguments;
+  assert.equal(url,mailUrl);
+  assert.equal(opts.redirect,'error');
+  assert.equal(opts.headers.Authorization,'Bearer '+mailKey);
+  assert.deepEqual(JSON.parse(opts.body),{receipt,category:'bug',message:direct.message,code:direct.code});
+  assert.equal(sent.length,1);
+  const mail = sent[0];
+  assert.equal(mail.to,owner);
+  assert.equal(mail.from.email,'feedback@notify.dryruncs.com');
+  assert.equal(mail.subject,'[DryRun] Bug report #'+receipt);
+  assert.ok(mail.text.includes(direct.message) && mail.text.includes(direct.code));
+  assert.ok(mail.html.includes('&lt;b&gt;different&lt;/b&gt;') && !mail.html.includes('<b>different'));
+  assert.ok(mail.html.includes('IF A &lt; B THEN\n    OUTPUT "A &amp; B"'));
+  assert.ok(!JSON.stringify(mail).includes(mailKey));
+  assert.deepEqual(info.mock.calls[0].arguments,['Feedback email accepted for #'+receipt]);
+  assert.equal(error.mock.callCount(),0);
+});
+
+test('Progress includes the reviewed rating without unselected code or submitted headers',async t => {
+  const {send,sent} = captureMail(t);
+  const message = 'More examples, please.\r\nBcc: other@example.com';
+  const response = await post({...direct,nonce:randomUUID(),message,role:'teacher',rating:4,includeCode:false},
+    {'x-real-ip':'192.0.2.11'});
+  const {receipt} = await response.json();
+  await Promise.all(deliveries);
+  assert.deepEqual(JSON.parse(send.mock.calls[0].arguments[1].body),{receipt,category:'bug',message,role:'teacher',rating:4});
+  assert.equal(sent.length,1);
+  assert.ok(sent[0].text.includes(message) && sent[0].text.includes('teacher') && sent[0].text.includes('4/5'));
+  assert.ok(!sent[0].text.includes(direct.code) && !sent[0].html.includes('Attached code'));
+  assert.equal(sent[0].bcc,undefined);
+  assert.ok(!sent[0].subject.includes('Bcc'));
+});
+
+test('old clients never email contents, and the receipt fallback never receives the report',async t => {
+  const {send,error} = setupMailer(t,url => url===mailUrl ? new Response(null,{status:502}) : success());
+  const headers = {'x-real-ip':'192.0.2.12'};
+  for (const emailCopy of [undefined,'true',true]) {
+    const response = await post({...direct,nonce:randomUUID(),emailCopy},headers);
+    assert.equal(response.status,201);
+    const {receipt} = await response.json();
+    await Promise.all(deliveries);
+    const [url,opts] = send.mock.calls.at(-1).arguments;
+    assert.equal(url,endpoint);
+    assert.deepEqual([...(await new Request(url,opts).formData())],[['entry.12345','Bug #'+receipt]]);
+    assert.equal(opts.headers,undefined);
+  }
+  assert.deepEqual(send.mock.calls.map(c=>c.arguments[0]),[endpoint,endpoint,mailUrl,endpoint]);
+  assert.equal(error.mock.callCount(),1);
+  assert.ok(!JSON.stringify(error.mock.calls[0].arguments).includes(direct.message));
+});
+
+test('no email for a failed save and no report forwarded to a misconfigured mailer',async t => {
+  const {send} = setupMailer(t,success);
+  const headers = {'x-real-ip':'192.0.2.13'};
+  const submission = {...direct,nonce:randomUUID()};
+  storageOffline = true;
+  try { assert.equal((await post(submission,headers)).status,503); }
+  finally { storageOffline = false; }
+  assert.equal(send.mock.callCount(),0);
+  process.env.FEEDBACK_MAILER_URL = mailUrl + '.example.org';
+  assert.equal((await post(submission,headers)).status,201);
+  await Promise.all(deliveries);
+  assert.equal(send.mock.callCount(),1);
+  assert.equal(send.mock.calls[0].arguments[0],endpoint);
+});
+
+test('the mail worker rejects unauthenticated requests and invalid report fields',async () => {
+  let count = 0;
+  const env = {MAILER_KEY:mailKey,OWNER_EMAIL:owner,EMAIL:{send:async () => { count++; }}};
+  const req = (data,key=mailKey) => new Request(mailUrl,{method:'POST',
+    headers:{Authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify(data)});
+  const valid = {...direct,receipt:'a123456789'};
+  assert.equal((await worker.fetch(req(valid,'wrong'),env)).status,401);
+  assert.equal((await worker.fetch(req(valid,'undefined'),{...env,MAILER_KEY:undefined})).status,401);
+  for (const change of [{category:'unknown'},{receipt:'x'},{message:''},{code:'a'.repeat(16001)},{role:'unknown',rating:3}]) {
+    assert.equal((await worker.fetch(req({...valid,...change}),env)).status,400);
+  }
+  assert.equal(count,0);
+});
+
+test('the email preserves maximum-length code and treats markup as text',async t => {
+  const {sent} = captureMail(t);
+  const message = '示例 <a href="https://example.org">test</a>'.padEnd(2000,'&');
+  const code = 'IF A <> B THEN\n    OUTPUT "</code></pre>"\nENDIF\n'.padEnd(15996,'&')+'LAST';
+  const response = await post({...direct,nonce:randomUUID(),message,code},{'x-real-ip':'192.0.2.14'});
+  assert.equal(response.status,201);
+  await Promise.all(deliveries);
+  assert.equal(sent.length,1);
+  assert.ok(sent[0].text.includes(code) && sent[0].text.includes(message));
+  assert.ok(!sent[0].html.includes('<a href="https://example.org">'));
+  assert.ok(sent[0].html.includes('&lt;/code&gt;&lt;/pre&gt;'));
+  assert.ok(sent[0].html.includes('LAST</code>'));
+  assert.ok(Buffer.byteLength(sent[0].html)<100000);
+});
+
+test('a mail binding refusal keeps the saved report and sends only its receipt to Forms',async t => {
+  const {send,error} = setupMailer(t,(url,opts) => url===endpoint ? success() :
+    worker.fetch(new Request(url,opts),{MAILER_KEY:mailKey,OWNER_EMAIL:owner,
+      EMAIL:{send:async () => {throw new Error(direct.message);}}}));
+  const result = await post({...direct,nonce:randomUUID()},{'x-real-ip':'192.0.2.15'});
+  assert.equal(result.status,201);
+  const {receipt} = await result.json();
+  await Promise.all(deliveries);
+  assert.ok([...files.keys()].some(key=>key.startsWith('feedback/v1/'+receipt)));
+  assert.equal(send.mock.callCount(),2);
+  assert.deepEqual(error.mock.calls[0].arguments,['Feedback email not confirmed for #'+receipt+' (HTTP 502)']);
+  const [url,opts] = send.mock.calls[1].arguments;
+  assert.equal(url,endpoint);
+  assert.deepEqual([...(await new Request(url,opts).formData())],[['entry.12345','Bug #'+receipt]]);
 });

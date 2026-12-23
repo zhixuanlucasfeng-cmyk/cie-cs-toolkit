@@ -58,15 +58,42 @@ Choose **Feedback** beside Run. The site owner receives your topic and message w
 
 The owner opens `/feedback-inbox` and enters the separate inbox key. Match the receipt to the student's report, use **Refresh** to check new submissions and **Lock** to clear the view. The page has no analytics or persistent login. Keep the key in a private password manager. The inbox never needs your Vercel token.
 
-For each new report, the server sends Google Forms only a fixed topic and short receipt number. The form owner gets a new-response email. Open the response to see the receipt and match it in the [private inbox](https://dryruncs.com/feedback-inbox). Messages, attached code, role and rating stay in the inbox. A local note or a retry of the same saved report generates no second alert.
+The site owner gets each new report by email and in the private inbox. The message and any code the sender previewed and attached appear inline as plain text and escaped HTML. Progress reports include the reviewed role and rating. A note saved locally, a failed write or a retry of the same saved report sends no new email. Older clients that showed the previous privacy notice send only a receipt alert. Existing reports are never emailed retroactively.
 
-To configure alerts on a new deployment:
+#### Configure email delivery
+
+The Vercel API saves the report before it contacts the Cloudflare Worker in `workers/feedback-mail.mjs`. The Worker sends only to the configured owner. Do not pass through client headers, recipient addresses, inputs or files. Treat messages and code as untrusted text.
+
+1. In Cloudflare Email Service, [onboard the sending subdomain](https://developers.cloudflare.com/email-service/configuration/subdomains/) `notify.dryruncs.com` and verify the owner's destination address. Sending uses `feedback@notify.dryruncs.com`. Inbound email routing is unnecessary.
+2. In a private directory outside the repository, copy `workers/feedback-mail.mjs` and create the following `wrangler.jsonc`. Replace the example address with the verified owner. The [destination restriction](https://developers.cloudflare.com/email-service/configuration/send-bindings/) prevents other recipients.
+
+```json
+{
+  "name": "dryrun-feedback-mail",
+  "main": "feedback-mail.mjs",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": false},
+  "send_email": [{"name": "EMAIL", "destination_address": "owner@example.com"}]
+}
+```
+
+3. Generate a fresh 32-byte random key encoded as base64url without padding. In that directory, create a private JSON secrets file with `MAILER_KEY` and `OWNER_EMAIL` (the same verified address). Use `wrangler deploy --config wrangler.jsonc --secrets-file worker.secrets.json`. Store secrets in the deployment environments, never in Git or browser code. Remove local plaintext deployment files after verification.
+4. Set Vercel production secrets `FEEDBACK_MAILER_URL` (the HTTPS origin `https://dryrun-feedback-mail.<account>.workers.dev` without a trailing slash) and `FEEDBACK_MAILER_KEY` (the same key). Redeploy. Test a new submission with multiline code and one without. Match the receipt, message and code in the owner's actual email. `Feedback email accepted` in Vercel logs means Cloudflare accepted the message. It does not confirm delivery.
+
+If direct sending fails, the report stays in the inbox. When configured, the fallback below sends just the topic and receipt. An ambiguous timeout may result in both a full email and a receipt alert. Do not forward content to the fallback or retry a possibly delivered email automatically. To return to receipt-only alerts, remove the direct mailer variables and redeploy.
+
+#### Optional receipt alerts
+
+Google Forms handles older clients and fallback alerts. It only receives a fixed topic and short receipt number. The form owner can match this number in the [private inbox](https://dryruncs.com/feedback-inbox).
 
 1. Create a Google Form with one required short answer, **Feedback receipt**. Use regular expression **Matches** with `^(Bug|Result|Feature|Other) #[a-f0-9]{10}$`. Set the confirmation message to `DryRun receipt recorded.` exactly. Turn off email collection, response editing and result summaries.
 2. From **Responses → More**, [enable email notifications for new responses](https://support.google.com/docs/answer/139706?hl=en) for the owner. Allow submissions from anyone with the link. Keep editor and response access private.
-3. Use the form’s **Pre-fill form** option to generate a link with a sample receipt. From `/forms/d/e/<form-id>/viewform?...&entry.<field-id>=...`, store `<form-id>:<field-id>` as the sensitive Vercel production variable `FEEDBACK_GOOGLE_FORM`. Use the published form ID, not the edit ID. Keep the submission link out of the site and repository. Redeploy after changing or removing the variable. Removing it disables alerts.
+3. Use the form’s **Pre-fill form** option to generate a link with a sample receipt. From `/forms/d/e/<form-id>/viewform?...&entry.<field-id>=...`, store `<form-id>:<field-id>` as the sensitive Vercel production variable `FEEDBACK_GOOGLE_FORM`. Use the published form ID, not the edit ID. Keep the submission link out of the site and repository. Redeploy after changing or removing the variable. Removing it disables receipt-only alerts.
 
-Verify one new submission in Gmail, the form’s Responses tab and the private inbox. A Vercel log entry of `Feedback alert recorded` confirms that Forms acknowledged the receipt. Only Gmail confirms email delivery. If a notification is missing, check the owner subscription, spam folder, form settings and `Feedback alert not confirmed` logs. The integration uses the published HTML form, so retest after changes to the question, confirmation or Google’s form markup. The inbox remains authoritative even if an alert fails or someone with the form URL enters a receipt directly.
+To test the fallback in isolation, use a deployment without the direct mailer. Match one receipt in Gmail, the form’s Responses tab and the private inbox. A Vercel log entry of `Feedback alert recorded` confirms that Forms acknowledged the receipt. Only Gmail confirms email delivery. If a notification is missing, check the owner subscription, spam folder, form settings and `Feedback alert not confirmed` logs. The integration uses the published HTML form, so retest after changes to the question, confirmation or Google’s form markup. The inbox remains authoritative even if an alert fails or someone with the form URL enters a receipt directly.
 
 For deployment use a private Vercel Blob store with `BLOB_READ_WRITE_TOKEN`. Reports live under `feedback/v1/`, separate from the anonymous visit counts. The server expects `FEEDBACK_KEY_SHA256` to be the lowercase SHA-256 hex digest of a random 32-byte base64url key (43 characters without padding). Hash just the key, excluding any trailing newline. Rotate by replacing the digest and redeploying. Keep the raw key outside the repository. Only the production origin in `api/feedback.mjs` may submit from a browser. The in-memory burst limit applies per instance. Inspect or remove individual reports in the private store using the receipt prefix.
 

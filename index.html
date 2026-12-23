@@ -2672,7 +2672,7 @@ Result: #0</textarea>
             this browser keeps the date of its last counted visit. DryRun sends the current day
             and whether the browser has been counted before. We keep only daily totals for these counts.
             Turning this off clears the saved date from this browser.</p>
-          <p><b>Sending feedback is optional.</b> Send feedback shares your message and category with the site owner in a private inbox on Vercel. Google Forms receives only the category and receipt number to notify the owner by email. In Progress it also includes the role and rating you review. In the editor you can choose to attach the code you see in the preview. Leave out names and personal details. Clearing this browser does not delete sent reports. Keep your receipt if you need to refer to one.</p>
+          <p><b>Sending feedback is optional.</b> Send feedback saves your report in a private inbox on Vercel and sends a copy to the site owner’s Gmail through Cloudflare. The copy includes the topic, message and any code you choose to attach. If a delivery fails, Google Forms may receive just the topic and receipt number to alert the owner. In Progress the report also includes the role and rating you review. Leave out names and personal details. Clearing this browser does not delete sent reports. Keep your receipt if you need to refer to one.</p>
           <p id="privacy-sync" hidden><b>Unless you sign in.</b> Signing in is optional and nothing asks you to.
             If you do, your progress record is copied to the sync server so your other devices can read it, and your
             email address is stored so the sign-in link can reach you. Nothing else is sent: no browsing, no keystrokes,
@@ -2728,7 +2728,7 @@ Result: #0</textarea>
   <h2 id="feedback-title">Send feedback</h2>
   <form id="feedback-form" method="dialog">
     <fieldset id="feedback-fields">
-      <p>Your message goes to the site owner. Leave out names, school details and passwords.</p>
+      <p>The site owner gets your message and any code you attach by email and in the private inbox.</p>
       <div class="field">
         <label class="field-label" for="feedback-category">Topic</label>
         <select class="control" id="feedback-category">
@@ -2748,7 +2748,7 @@ Result: #0</textarea>
         <pre id="feedback-preview" tabindex="0" aria-label="Code to send" hidden></pre>
         <p class="hint" id="feedback-note">Your inputs, text files and other tabs stay on this device.</p>
       </div>
-      <p class="hint">Google Forms gets only the topic and receipt number to email the owner. Your message and code stay in the private inbox.</p>
+      <p class="hint">Leave out personal details and passwords, including in your code.</p>
     </fieldset>
     <p class="status" id="feedback-status" role="status" aria-live="polite"></p>
     <div class="btn-row">
@@ -13903,7 +13903,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
       const response = await fetch('/api/feedback', {
         method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
         credentials:'omit', redirect:'error', referrerPolicy:'origin',
-        body:JSON.stringify({ ...feedbackDraft, category:$('feedback-category').value, message,
+        body:JSON.stringify({ ...feedbackDraft, emailCopy:true, category:$('feedback-category').value, message,
           includeCode, ...(includeCode && {code:$('feedback-preview').textContent}) })
       });
       if (response.status === 429) {

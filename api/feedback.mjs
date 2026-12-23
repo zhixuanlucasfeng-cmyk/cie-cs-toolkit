@@ -9,7 +9,7 @@ const reply = (status, data = {}) => Response.json(data, {status, headers:{
 }});
 
 // Google Forms emails its owner. Never send it the report or the student's request headers.
-async function notifyOwner(form, category, receipt) {
+async function notifyReceipt(form, category, receipt) {
   const [, formId, field] = form;
   const url = 'https://docs.google.com/forms/d/e/' + formId + '/formResponse';
   const topic = {bug:'Bug', result:'Result', feature:'Feature', other:'Other'}[category];
@@ -40,6 +40,29 @@ async function notifyOwner(form, category, receipt) {
     }
   }
   console.error('Feedback alert not confirmed for #' + receipt + ' (' + failure + ')');
+}
+
+// Only clients that displayed the email notice may forward a new report.
+async function emailReport(report, receipt, form) {
+  const url = process.env.FEEDBACK_MAILER_URL?.trim();
+  const key = process.env.FEEDBACK_MAILER_KEY?.trim();
+  let failure = 'configuration';
+  if (/^https:\/\/dryrun-feedback-mail\.[a-z0-9-]+\.workers\.dev$/.test(url) && /^[A-Za-z0-9_-]{43}$/.test(key)) {
+    try {
+      const result = await fetch(url,{
+        method:'POST', redirect:'error', signal:AbortSignal.timeout(15000),
+        headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+        body:JSON.stringify({receipt,...report})
+      });
+      if (result.status === 204) {
+        console.info('Feedback email accepted for #' + receipt);
+        return;
+      }
+      failure = 'HTTP ' + result.status;
+    } catch { failure = 'network'; }
+  }
+  console.error('Feedback email not confirmed for #' + receipt + ' (' + failure + ')');
+  if (form) await notifyReceipt(form, report.category, receipt);
 }
 
 // A short burst guard per warm instance. Neither addresses nor counters go into Blob.
@@ -100,7 +123,8 @@ export async function POST(request) {
     return reply(503);
   }
   const form = /^([A-Za-z0-9_-]{20,180}):([0-9]{1,14})$/.exec(process.env.FEEDBACK_GOOGLE_FORM?.trim() || '');
-  if (form) waitUntil(notifyOwner(form, report.category, receipt));
+  if (data.emailCopy === true) waitUntil(emailReport(report, receipt, form));
+  else if (form) waitUntil(notifyReceipt(form, report.category, receipt));
   return reply(201, {receipt});
 }
 

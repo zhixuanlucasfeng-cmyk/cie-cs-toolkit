@@ -16,8 +16,8 @@ test('sending feedback uses only DryRun, even with an old mail provider header',
     return route.continue();
   });
   await page.click('#ide-feedback');
-  await expect(page.locator('#feedback-dialog')).toContainText('Google Forms gets only the topic and receipt number');
-  await expect(page.locator('#feedback-dialog')).toContainText('Your message and code stay in the private inbox');
+  await expect(page.locator('#feedback-dialog')).toContainText('The site owner gets your message and any code you attach by email');
+  await expect(page.locator('#feedback-dialog')).toContainText('Leave out personal details and passwords');
   await page.fill('#feedback-message','Private feedback');
   await page.click('#feedback-submit');
   await expect(page.locator('#feedback-status')).toContainText('#ab12345678');
@@ -49,7 +49,7 @@ test('a private report needs no course, retries without data loss and only sends
   await page.click('#feedback-submit');
   await expect(page.locator('#feedback-status')).toContainText('#abcdef0123');
   expect(received).toHaveLength(2);
-  expect(received[0]).toEqual({category:'bug', message:'Please check the output.', includeCode:false, nonce:expect.any(String)});
+  expect(received[0]).toEqual({category:'bug', message:'Please check the output.', includeCode:false, emailCopy:true, nonce:expect.any(String)});
   expect(received[1]).toEqual(received[0]);
   await page.click('#feedback-cancel');
   await page.click('#ide-feedback');
@@ -58,7 +58,7 @@ test('a private report needs no course, retries without data loss and only sends
   await page.fill('#feedback-message', 'Please check my program.');
   await page.click('#feedback-submit');
   await expect(page.locator('#feedback-status')).toContainText('Feedback sent');
-  expect(received[2]).toEqual({category:'bug', message:'Please check my program.', includeCode:true, code:source, nonce:expect.any(String)});
+  expect(received[2]).toEqual({category:'bug', message:'Please check my program.', includeCode:true, code:source, emailCopy:true, nonce:expect.any(String)});
   await page.click('#feedback-cancel');
   await page.click('#ide-feedback');
   await expect(page.locator('#feedback-include')).not.toBeChecked();
@@ -92,7 +92,7 @@ test('Progress separates local notes from deliberate submissions', async ({page}
   await page.selectOption('#feedback-category','feature');
   await page.click('#feedback-submit');
   await expect(page.locator('#feedback-status')).toContainText('#123456abcd');
-  expect(reports).toEqual([{category:'feature', role:'teacher', rating:4, message:'More exercises please', includeCode:false, nonce:expect.any(String)}]);
+  expect(reports).toEqual([{category:'feature', role:'teacher', rating:4, message:'More exercises please', includeCode:false, emailCopy:true, nonce:expect.any(String)}]);
 });
 
 test('inbox keeps the key out of URLs, renders reports as text and can lock again', async ({page}) => {
