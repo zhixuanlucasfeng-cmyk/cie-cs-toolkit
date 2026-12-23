@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Feedback inbox · DryRun</title>
+  <link rel="stylesheet" href="/app.css">
+  <style>
+    main { width:min(100% - 36px, 760px); margin:clamp(24px,8vh,80px) auto; }
+    header, #tools, .meta { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+    header { justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:18px; }
+    h1 { font:600 clamp(24px,4vw,32px)/1.2 var(--font-ui); letter-spacing:-.035em; margin-top:8px; }
+    .brand-name, strong { color:var(--accent); }
+    form { max-width:420px; margin-top:32px; }
+    form .btn, #older { margin-top:14px; }
+    #status, .meta { color:var(--text-secondary); font-size:13px; }
+    #status { margin:16px 0 0; }
+    article { padding:22px 0; border-bottom:1px solid var(--border); }
+    article p, pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0 0; }
+    article p { font:16px/1.55 var(--font-ui); color:var(--text-primary); }
+    code { margin-left:auto; }
+    details { margin-top:12px; }
+    summary { cursor:pointer; color:var(--accent); font-size:14px; }
+    pre { padding:12px; background:var(--surface); border-radius:var(--radius); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><span class="brand-name">DryRun</span><h1>Feedback inbox</h1></div>
+      <div id="tools" hidden>
+        <button class="btn" id="refresh">Refresh</button>
+        <button class="btn ghost" id="lock">Lock</button>
+      </div>
+    </header>
+    <form id="login" method="post">
+      <label for="key" class="field-label">Owner access key</label>
+      <input class="control" type="password" required id="key" autocomplete="current-password" spellcheck="false">
+      <button class="btn primary">Open inbox</button>
+    </form>
+    <p id="status" role="status">Private to the site owner. Lock the inbox when you finish.</p>
+    <section aria-label="Reports" id="reports"></section>
+    <button class="btn" id="older" hidden>Load older feedback</button>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const categories = {bug:'Something broke', result:'Unexpected result', feature:'Feature request', other:'Other feedback'};
+    let key = '', next = null, request;
+    function lock() {
+      request?.abort();
+      key = '';
+      next = null;
+      $('login').reset();
+      $('login').hidden = false;
+      $('tools').hidden = $('older').hidden = true;
+      $('reports').replaceChildren();
+      $('status').textContent = 'Inbox locked.';
+    }
+    function addReport(item) {
+      const article = document.createElement('article');
+      function append(parent, tag, text) {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        parent.append(el);
+        return el;
+      }
+      const meta = append(article, 'div', '');
+      meta.className = 'meta';
+      append(meta, 'strong', categories[item.category]);
+      append(meta, 'time', new Date(item.date).toLocaleString()).dateTime = item.date;
+      if (item.role) append(meta, 'span', item.role + ' · ' + item.rating + '/5');
+      append(meta, 'code', '#' + item.receipt);
+      append(article, 'p', item.message);
+      if (item.code) {
+        const details = append(article, 'details', '');
+        append(details, 'summary', 'View attached code');
+        append(details, 'pre', item.code);
+      }
+      $('reports').append(article);
+    }
+    async function load(after) {
+      const controller = request = new AbortController();
+      const busy = value => {
+        $('refresh').disabled = $('older').disabled = $('login').querySelector('button').disabled = value;
+      };
+      busy(true);
+      $('status').textContent = 'Loading feedback…';
+      try {
+        const response = await fetch('/api/feedback' + (after ? '?after=' + encodeURIComponent(after) : ''), {
+          headers:{ Authorization:'Bearer ' + key }, cache:'no-store', redirect:'error', signal:controller.signal
+        });
+        if (response.status === 401) {
+          lock();
+          $('status').textContent = 'The key was not accepted. Check it and try again.';
+          $('key').focus();
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+        $('login').reset();
+        $('login').hidden = true;
+        $('tools').hidden = false;
+        if (!after) $('reports').replaceChildren();
+        data.reports.forEach(addReport);
+        next = data.next;
+        $('older').hidden = !next;
+        $('status').textContent = data.total ? 'Showing ' + $('reports').childElementCount + ' of ' + data.total + ' · Newest first · Local time' : 'No feedback yet.';
+      } catch {
+        if (!controller.signal.aborted) $('status').textContent = 'Could not load the inbox. Try again.';
+      } finally { busy(false); }
+    }
+    $('login').onsubmit = event => {
+      event.preventDefault();
+      key = $('key').value.trim();
+      load();
+    };
+    $('refresh').onclick = () => load();
+    $('older').onclick = () => load(next);
+    $('lock').onclick = () => { lock(); $('key').focus(); };
+    window.addEventListener('pagehide', lock);
+  </script>
+</body>
+</html>

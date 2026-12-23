@@ -52,6 +52,18 @@ A failing hidden case is described in words ("when given two equal numbers") wit
 | **Sync** *(off by default)* | Optional email sign-in — a link, no password — that copies your progress between devices. Merged, not overwritten: attempts made on either device survive. Deleting the account removes the stored copy and the address; the copy in your browser stays. |
 | **Evidence** | Diagnostic scores, learning gain, retention, feedback, and an anonymised export. |
 
+### Private feedback and the owner inbox
+
+Choose **Feedback** beside Run. The site owner receives your topic and message when you press **Send feedback**. Attaching code is optional and shows a preview of the active tab. Input values, text files, other tabs and learning history stay out of the report. In Progress, **Review and send** includes your selected role and rating. **Save on this device** keeps a local note for export. No existing notes are uploaded automatically.
+
+The owner opens `/feedback-inbox` and enters the separate inbox key. Match the receipt to the student's report, use **Refresh** to check new submissions and **Lock** to clear the view. The page has no analytics or persistent login. Keep the key in a private password manager. The inbox never needs your Vercel token.
+
+For deployment use a private Vercel Blob store with `BLOB_READ_WRITE_TOKEN`. Reports live under `feedback/v1/`, separate from the anonymous visit counts. The server expects `FEEDBACK_KEY_SHA256` to be the lowercase SHA-256 hex digest of a random 32-byte base64url key (43 characters without padding). Hash just the key, excluding any trailing newline. Rotate by replacing the digest and redeploying. Keep the raw key outside the repository. Only the production origin in `api/feedback.mjs` may submit from a browser. The in-memory burst limit applies per instance. Inspect or remove individual reports in the private store using the receipt prefix.
+
+### Editing pseudocode
+
+**Auto-fix code** checks a proposed edit with the parser before applying it. It can correct common notation, quote literal filenames and close unfinished blocks. You still choose missing conditions, bounds and file modes. **Ctrl/⌘ + Z** undoes an edit. Use **Tab** and **Shift + Tab** on selected lines, **Ctrl/⌘ + /** for comments and **Ctrl/⌘ + Enter** to run. Press **Escape** then **Tab** to leave the editor. The keyboard button lists shortcuts.
+
 ### Text Files in the pseudocode IDE
 
 Open **Text Files** to create, edit or import a local `.txt` file. Select **Save file** after editing its contents. Quote literal names such as `"Students.txt"`, or supply a STRING variable. After `OPENFILE … FOR`, the editor suggests READ, WRITE and APPEND. The workspace is saved in the current browser and shared by the learner’s pseudocode tabs. A successful manual Run, Step or Continue commits changes when the program reaches the end. Stopping, resetting or hitting an execution error discards the run’s pending file changes.

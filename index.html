@@ -638,6 +638,23 @@
   .ide-text-file-create { display:flex; gap:var(--s2); align-items:end; margin-bottom:var(--s3); }
   .ide-text-file-create label { flex:1; min-width:0; }
   .ide-text-files textarea { min-height:8rem; }
+  #feedback-dialog { padding:clamp(16px,4vw,26px); }
+  #feedback-dialog h2 { font:600 21px/1.3 var(--font-ui); letter-spacing:-.025em; }
+  #feedback-dialog .control { font-family:var(--font-ui); }
+  #feedback-dialog .btn-row { justify-content:flex-end; }
+  #feedback-dialog .status:empty { display:none; }
+  #feedback-dialog fieldset { min-width:0; padding:0; margin:0; border:0; }
+  #feedback-dialog .field-label { display:flex; justify-content:space-between; }
+  #feedback-dialog .attach { display:flex; gap:8px; align-items:center; min-height:40px; cursor:pointer; }
+  #feedback-dialog input { accent-color:var(--accent); width:17px; height:17px; }
+  #feedback-preview { max-height:24dvh; overflow:auto; background:var(--bg); padding:10px; border:1px solid var(--border); }
+  #ide-feedback { color:var(--accent); }
+  #ide-shortcuts { padding-inline:6px; color:var(--text-secondary); border-color:transparent; }
+  #ide-shortcuts svg { width:19px; height:19px; }
+  #ide-keys dl { display:grid; grid-template-columns:auto 1fr; gap:10px 18px; font-size:14px; }
+  #ide-keys dt { color:var(--accent); font:13px/1.55 var(--font-mono); }
+  #ide-keys dd { margin:0; }
+  #feedback-footer { color:var(--accent); background:none; border:0; padding:6px 0; cursor:pointer; text-decoration:underline; }
 
   /* The tab strip is the seam between the paper chrome and the dark editor:
      the file in front joins the dark body, the rest stay on paper. */
@@ -874,10 +891,16 @@
 
   @media (min-width:1001px) and (max-width:1240px) {
     .shell:has(#view-ide.is-active) { --rail-w:208px; --inspector-w:320px; }
+  }
+  @media (min-width:840px) and (max-width:1359px) {
     .ide-actions .btn { padding-inline:6px; }
     .ide-name { width:11ch; }
     .ide-bar { gap:8px; padding-inline:10px; }
     .ide-actions .ui-icon:not(.play-icon) { display:none; }
+  }
+  @media (min-width:840px) and (max-width:1120px) {
+    .ide-right .wide-label { display:none; }
+    .ide-actions .btn { padding-inline:5px; }
   }
   @media (max-width:1000px), (max-width:1100px) and (orientation:portrait) {
     .ide { height:auto; min-height:0; }
@@ -900,16 +923,22 @@
     .ide-file { flex-basis:100%; border:0; padding-right:4px; }
     .ide-fix-row { padding-inline:10px; gap:6px; }
     .ide-status { flex-basis:100%; }
+    .ide-fix-row:has(#ide-undo-fix:not([hidden])) > span { display:none; }
     #ide-run { padding-inline:10px; }
     .ide-name { flex:1; min-height:44px; font-size:16px; }
     .ide-actions { width:100%; gap:var(--s1); }
-    .ide-actions .btn { flex:1 0 auto; padding-inline:var(--s2); }
+    .ide-actions .btn { flex:1 0 auto; padding-inline:clamp(3px,1.4vw,8px); }
     .ide-right .btn { font-size:12px; padding-inline:4px; }
     .ide-right { border-top:1px solid var(--border); }
     .ide-right .wide-label { display:none; }
     .ide-gutter { width:36px; }
     .ide-code textarea, .ide-paint { font-size:16px; padding-inline:var(--s2); }
     .ide-side .inspector-tabs button { flex:1; padding-inline:var(--s1); }
+  }
+  @media (max-width:350px) {
+    .ide-actions .btn { padding-inline:3px; font-size:13px; }
+    #ide-run { padding-inline:6px; }
+    #ide-run .play-icon { display:none; }
   }
 
   /* ============================================================
@@ -1631,11 +1660,12 @@
             <span class="ide-saved" id="ide-saved">saved</span>
           </div>
           <div class="ide-actions">
-            <button class="btn primary" id="ide-run" title="Run to the end (Ctrl+Enter)"><svg class="ui-icon play-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg>Run</button>
+            <button class="btn primary" id="ide-run" title="Run to the end (Ctrl or ⌘ + Enter)" aria-keyshortcuts="Control+Enter Meta+Enter"><svg class="ui-icon play-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4 20 12 6 20Z"/></svg>Run</button>
             <button class="btn danger" id="ide-stop" title="Abandon this run (Escape)" hidden>Stop</button>
             <button class="btn" id="ide-step" title="One line at a time (F10)"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM19 5v14"/></svg>Step</button>
             <button class="btn" id="ide-continue" title="Run to the next breakpoint (F8)">Continue</button>
             <button class="btn ghost" id="ide-reset" title="Back to the start"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v6h6M4 9a8.5 8.5 0 1 1 .5 7"/></svg>Reset</button>
+            <button class="btn ghost" id="ide-feedback" aria-haspopup="dialog"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-6 4V5a1 1 0 0 1 1-1ZM7 9h10M7 13h6"/></svg>Feedback</button>
           </div>
           <div class="ide-actions ide-right">
             <button class="btn" id="ide-text-files" aria-haspopup="dialog"><svg class="ui-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6V4h8l2 3h10v13H2ZM2 10h20"/></svg>Text Files</button>
@@ -1657,14 +1687,17 @@
                 <div class="ide-cur" id="ide-cur" aria-hidden="true"></div>
                 <div class="ide-ac" id="ide-ac" role="listbox" aria-label="Suggestions" hidden></div>
                 <label class="sr-only" for="ide-src">Pseudocode editor. Click a line number to set a breakpoint.</label>
-                <textarea id="ide-src" spellcheck="false" wrap="off" autocapitalize="off"
+                <span class="sr-only" id="ide-tab-help">Tab indents. Shift and Tab unindent. Press Escape, then Tab to leave the editor.</span>
+                <textarea id="ide-src" spellcheck="false" wrap="off" autocapitalize="off" aria-describedby="ide-tab-help"
                           autocomplete="off" autocorrect="off"></textarea>
               </div>
             </div>
             <div class="ide-fix-row">
               <div class="ide-status" id="ide-status" role="status" aria-live="polite"></div>
               <button class="btn ghost" id="ide-autofix" type="button">Auto-fix code</button>
+              <button class="btn" id="ide-undo-fix" type="button" hidden>Undo fix</button>
               <span>Type <code>&lt;-</code> for <code>←</code></span>
+              <button class="btn ghost" id="ide-shortcuts" type="button" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" aria-haspopup="dialog"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="5" width="21" height="14" rx="2"/><path d="M5 9h.2M9 9h.2M13 9h.2M17 9h.2M6 12h.2M10 12h.2M14 12h.2M18 12h.2M8 15h8"/></svg></button>
             </div>
           </div>
 
@@ -1709,6 +1742,23 @@
         </div>
       </div>
 
+      <dialog class="ide-text-files" id="ide-keys" aria-labelledby="ide-keys-title">
+        <h2 id="ide-keys-title">Keyboard shortcuts</h2>
+        <p>On Mac, you can use ⌘ in place of Ctrl.</p>
+        <dl>
+          <dt>Ctrl + Enter</dt><dd>Run the program</dd>
+          <dt>F10 / F8</dt><dd>Step / Continue</dd>
+          <dt>Esc</dt><dd>Close suggestions or stop the program</dd>
+          <dt>Tab</dt><dd>Indent, or accept a suggestion</dd>
+          <dt>Shift + Tab</dt><dd>Unindent one or more lines</dd>
+          <dt>Ctrl + [ / ]</dt><dd>Unindent / Indent</dd>
+          <dt>Ctrl + /</dt><dd>Toggle line comments</dd>
+          <dt>Ctrl + Space</dt><dd>Show suggestions</dd>
+          <dt>Ctrl + Z</dt><dd>Undo an edit or Auto-fix</dd>
+          <dt>Esc, then Tab</dt><dd>Move out of the editor</dd>
+        </dl>
+        <form method="dialog"><button class="btn primary">Done</button></form>
+      </dialog>
       <dialog class="ide-text-files" id="ide-text-dialog" aria-labelledby="ide-text-heading">
         <h2 id="ide-text-heading">Text Files</h2>
         <p class="hint">These files are saved in this browser and shared by your pseudocode tabs. A run saves its file changes when it finishes successfully.</p>
@@ -1895,7 +1945,7 @@ OUTPUT Total</code></pre>
 
         <div class="data-notice" id="onboard-data">
           <h2>Where your work is kept</h2>
-          <p>Your answers and progress stay in this browser. They are not sent to analytics, no account is required, and no one else can see your work — including us.</p>
+          <p>Your answers and progress stay in this browser. No account is required. You can choose to share your current program when sending feedback.</p>
           <p><b>That also means:</b> clearing your browser data, using private browsing, or moving to another device will remove your progress unless you export it first.</p>
           <div class="btn-row">
             <button class="btn" id="btn-onboard-import">Restore a backup</button>
@@ -2492,7 +2542,7 @@ Result: #0</textarea>
       <div class="panel">
         <div class="panel-head"><h2>Tell us what you think</h2></div>
         <div class="panel-body">
-          <p>Stored on this device and included in the export. Nothing is uploaded from here.</p>
+          <p>Send your comments to DryRun or save a note on this device for your next export. Saved notes stay private until you share the export.</p>
           <div class="field">
             <label class="field-label" for="fb-role">You are a</label>
             <select id="fb-role" class="control">
@@ -2512,7 +2562,8 @@ Result: #0</textarea>
             <textarea id="fb-text" class="control" rows="4"></textarea>
           </div>
           <div class="btn-row">
-            <button class="btn primary" id="btn-fb-save">Save feedback</button>
+            <button class="btn primary" id="btn-fb-send" aria-haspopup="dialog">Review and send…</button>
+            <button class="btn" id="btn-fb-save">Save on this device</button>
             <button class="btn" id="btn-ev-export">Export anonymised data</button>
           </div>
           <p class="status" id="ev-status" role="status" aria-live="polite"></p>
@@ -2619,14 +2670,15 @@ Result: #0</textarea>
             answers, progress, feedback or keystrokes.</p>
           <p><b>Anonymous visit counts are optional.</b> If you turn them on in Settings,
             this browser keeps the date of its last counted visit. DryRun sends the current day
-            and whether the browser has been counted before. Our private Vercel storage keeps
-            only the daily totals. Turning this off clears the saved date from this browser.</p>
+            and whether the browser has been counted before. We keep only daily totals for these counts.
+            Turning this off clears the saved date from this browser.</p>
+          <p><b>Sending feedback is optional.</b> Send feedback shares your message and category with the site owner in a private inbox on Vercel. In Progress it also includes the role and rating you review. In the editor you can choose to attach the code you see in the preview. Leave out names and personal details. Clearing this browser does not delete sent reports. Keep your receipt if you need to refer to one.</p>
           <p id="privacy-sync" hidden><b>Unless you sign in.</b> Signing in is optional and nothing asks you to.
             If you do, your progress record is copied to the sync server so your other devices can read it, and your
             email address is stored so the sign-in link can reach you. Nothing else is sent: no browsing, no keystrokes,
             no third-party tracking. <b>Delete account and synced data</b> in Progress removes the stored copy and the
             email address for good; the copy in this browser stays.</p>
-          <p>Stored: the course you chose, every attempt and its marks, your topic evidence, your review queue, your saved editor program, and any feedback you write. All under <code>dryrun.store.v3</code> and a few keys beside it, including your colour theme.</p>
+          <p>This browser stores your course, attempts, marks, topic evidence, review queue, editor programs and locally saved notes under <code>dryrun.store.v3</code> and related keys, along with your colour theme.</p>
           <p>The last few versions of your work are kept as automatic copies, and one is taken before anything risky. A damaged record is restored from the newest copy by itself.</p>
           <p><b>If you clear your browser data, switch device or use private browsing, your progress is gone unless you exported it.</b> Settings has Export, Import and Erase. Erasing everything removes the automatic copies too.</p>
           <p>Several people can share one browser: add each of them in Settings and they get separate records. Names are labels typed on the device, not accounts.</p>
@@ -2666,12 +2718,44 @@ Result: #0</textarea>
 <footer class="legal">
   <nav aria-label="Explore DryRun"><a href="/" data-route="ide">Cambridge pseudocode editor</a> · <a href="/pseudocode-tools" data-route="lab-pseudocode">Trace tables</a> · <a href="/flowchart" data-route="flowchart">Flowchart builder</a> · <a href="/sql" data-route="lab-sql">SQL practice</a> · <a href="/assembly" data-route="lab-assembly">Assembly language</a> · <a href="/logic" data-route="lab-logic">Boolean logic</a> · <a href="/features" data-route="welcome">Features</a> · <a href="/about" data-route="about">About &amp; privacy</a></nav>
   <p><a href="/settings" data-route="settings">Manage anonymous visit counts</a></p>
-  <p class="feedback-line">Found a bug, or want a question added? <a href="https://github.com/zhixuanlucasfeng-cmyk/cie-cs-toolkit/issues/new" target="_blank" rel="noopener">Tell me here</a> — it is read by a person.</p>
+  <p class="feedback-line"><button type="button" id="feedback-footer" aria-haspopup="dialog">Send private feedback</button> or <a href="https://github.com/zhixuanlucasfeng-cmyk/cie-cs-toolkit/issues/new" target="_blank" rel="noopener">open a public GitHub issue</a>.</p>
   <p><b>Independent learning resource — not endorsed by Cambridge International Education.</b></p>
   <p>Cambridge International Education is not affiliated with this project and does not endorse it. "Cambridge", the syllabus codes and any related marks belong to their owners and are used here only to say which courses this resource is aimed at. Every question is original, written against publicly listed syllabus content; no past-paper material is reproduced.</p>
   <p>A revision aid for use outside the exam hall — not for use in a real examination.</p>
 </footer>
 
+<dialog id="feedback-dialog" class="ide-text-files" aria-labelledby="feedback-title">
+  <h2 id="feedback-title">Send feedback</h2>
+  <form id="feedback-form" method="dialog">
+    <fieldset id="feedback-fields">
+      <p>Only the site owner receives this. Leave out names, school details and passwords.</p>
+      <div class="field">
+        <label class="field-label" for="feedback-category">Topic</label>
+        <select class="control" id="feedback-category">
+          <option value="bug">Something broke</option>
+          <option value="result">My code gave an unexpected result</option>
+          <option value="feature">Suggest a feature</option>
+          <option value="other">Other feedback</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="feedback-message">Your message <span aria-hidden="true" id="feedback-length"></span></label>
+        <textarea id="feedback-message" class="control" rows="5" maxlength="2000" required placeholder="What happened? What did you expect instead?" autofocus></textarea>
+      </div>
+      <p id="feedback-rating" class="hint" hidden></p>
+      <div id="feedback-attachment">
+        <label class="attach"><input id="feedback-include" type="checkbox">Attach the code in this tab</label>
+        <pre id="feedback-preview" tabindex="0" aria-label="Code to send" hidden></pre>
+        <p class="hint" id="feedback-note">Your inputs, text files and other tabs stay on this device.</p>
+      </div>
+    </fieldset>
+    <p class="status" id="feedback-status" role="status" aria-live="polite"></p>
+    <div class="btn-row">
+      <button class="btn ghost" id="feedback-cancel" type="button">Cancel</button>
+      <button class="btn primary" id="feedback-submit" type="submit">Send feedback</button>
+    </div>
+  </form>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- =================================================================
@@ -2736,29 +2820,33 @@ function prepareMarkSchemeSource(source) {
     for (let i = 0; i < text.length; i++) {
       const ch = text[i];
       if (quote) {
-        out += ch;
-        if (ch === quote) quote = null;
+        if (ch === quote) {
+          out += quote === '”' ? '"' : quote === '’' ? "'" : ch;
+          quote = null;
+        } else out += ch;
         continue;
       }
       if (ch === '"' || ch === "'") { quote = ch; out += ch; continue; }
-      if (ch === '/' && text[i + 1] === '/') { out += text.slice(i); break; }
+      if (ch === '“' || ch === '‘') {
+        out += ch === '“' ? '"' : "'";
+        quote = ch === '“' ? '”' : '’';
+        note(lineNo, 'quotes', text);
+        continue;
+      }
+      if (ch === '/' && text[i + 1] === '/') return {line:out, comment:text.slice(i)};
       const pair = text.slice(i, i + 2);
       if (pair === '==') { out += '='; i++; note(lineNo, 'compare', text); continue; }
       if (pair === '!=') { out += '<>'; i++; note(lineNo, 'compare', text); continue; }
       out += ch;
     }
-    return out;
+    return {line:out, comment:''};
   }
 
   const code = String(source == null ? '' : source).replace(/\r\n?/g, '\n').split('\n').map((raw, index) => {
     const lineNo = index + 1;
-    let line = raw;
-    if (/[“”‘’]/.test(line)) {
-      line = line.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
-      note(lineNo, 'quotes', raw);
-    }
+    let {line, comment} = rewriteOperators(raw, lineNo);
     if (/;\s*$/.test(line)) {
-      line = line.replace(/;\s*$/, '');
+      line = line.replace(/;(?=\s*$)/, '');
       note(lineNo, 'semicolon', raw);
     }
     if (/^\s*PRINT\b/i.test(line)) {
@@ -2774,21 +2862,21 @@ function prepareMarkSchemeSource(source) {
         (_, indent, word) => indent + 'END' + word.toUpperCase());
       note(lineNo, 'ending', raw);
     }
-    line = rewriteOperators(line, lineNo);
     const assign = line.match(/^(\s*(?:FOR\s+)?[A-Za-z_][A-Za-z0-9_]*(?:\s*\[[^\]]+\])?\s*)=(?!=)/i);
     if (assign) {
       line = assign[1] + '←' + line.slice(assign[0].length);
       note(lineNo, 'assign', raw);
     }
-    return line;
+    return line + comment;
   }).join('\n');
 
   return { code, allowances };
 }
 
 /* ---------- Tokenizer ---------- */
+const UNQUOTED_OPEN_FILE = /^\s*OPENFILE\s+([A-Za-z_][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]+)\s+FOR\s+(READ|WRITE|APPEND)\b/i;
 function openFileQuoteHint(line) {
-  const match = /^\s*OPENFILE\s+([A-Za-z_][A-Za-z0-9_-]*\.[A-Za-z0-9_.-]+)\s+FOR\s+(READ|WRITE|APPEND)\b/i.exec(line);
+  const match = UNQUOTED_OPEN_FILE.exec(line);
   return match && `File names need quotes. Try OPENFILE "${match[1]}" FOR ${match[2].toUpperCase()}.`;
 }
 
@@ -2916,16 +3004,33 @@ function peekKw(st) {
   const l = st.lines[st.i];
   return l && l.toks[0].t === 'KW' ? l.toks[0].v : null;
 }
+const OPENERS = { IF:'ENDIF', FOR:'NEXT', WHILE:'ENDWHILE', REPEAT:'UNTIL', CASE:'ENDCASE',
+                  PROCEDURE:'ENDPROCEDURE', FUNCTION:'ENDFUNCTION' };
+const CLOSERS = { ENDIF:'IF', NEXT:'FOR', ENDFOR:'FOR', ENDWHILE:'WHILE', UNTIL:'REPEAT',
+                  ENDCASE:'CASE', ENDPROCEDURE:'PROCEDURE', ENDFUNCTION:'FUNCTION' };
+function missingEndMessage(kw) {
+  const end = OPENERS[kw];
+  const hint = end === 'UNTIL' ? 'Add UNTIL followed by a condition.'
+    : 'Add ' + end + ' at the end of the block.' + (end === 'ENDIF' ? ' ELSE is optional.' : '');
+  return kw + ' has no matching ' + end + '. ' + hint;
+}
+function missingEnd(st, opener) {
+  const end = OPENERS[opener.kw];
+  const close = end === 'NEXT' ? 'NEXT ' + opener.variable : end;
+  const error = new CIEError(missingEndMessage(opener.kw), opener.line);
+  const after = st.lines[st.i - 1]?.no;
+  if (end !== 'UNTIL' && after > opener.line) error.insert = {after, close};
+  return error;
+}
 function parseBlock(st, terms, opener) {
   const out = [];
   while (st.i < st.lines.length) {
     const k = peekKw(st);
     if (k && terms.includes(k)) return out;
+    if (opener && CLOSERS[k]) throw missingEnd(st, opener);
     out.push(parseStatement(st));
   }
-  if (terms.length) {
-    throw new CIEError(`The ${opener.kw} on line ${opener.line} has no matching ${terms.join(' or ')}`, opener.line);
-  }
+  if (terms.length) throw missingEnd(st, opener);
   return out;
 }
 function parseStatement(st) {
@@ -3076,7 +3181,7 @@ function parseIf(st) {
       elseB = parseBlock(st, ['ENDIF'], opener);
     }
   }
-  if (peekKw(st) !== 'ENDIF') throw new CIEError(`The IF on line ${line.no} has no matching ENDIF`, line.no);
+  if (peekKw(st) !== 'ENDIF') throw missingEnd(st, opener);
   st.i++;
   return { type:'IF', line:line.no, cond, then:thenB, else:elseB };
 }
@@ -3099,7 +3204,7 @@ function parseCase(st) {
   const arms = []; let other = null;
   while (true) {
     const l = st.lines[st.i];
-    if (!l) throw new CIEError(`The CASE on line ${line.no} has no matching ENDCASE`, line.no);
+    if (!l) throw missingEnd(st, {kw:'CASE', line:line.no});
     const k = l.toks[0].t === 'KW' ? l.toks[0].v : null;
     if (k === 'ENDCASE') { st.i++; break; }
     if (k === 'OTHERWISE') {
@@ -3157,7 +3262,7 @@ function parseForHeader(line) {
 function parseFor(st) {
   const line = st.lines[st.i]; st.i++;
   const header = parseForHeader(line);
-  const body = parseBlock(st, ['NEXT','ENDFOR'], { line:line.no, kw:'FOR' });
+  const body = parseBlock(st, ['NEXT','ENDFOR'], { line:line.no, kw:'FOR', variable:header.v });
   const endLine = st.lines[st.i].no;
   st.i++;
   return { type:'FOR', line:line.no, endLine, ...header, body };
@@ -7952,13 +8057,10 @@ function checkSource(src) {
     problems.push({ line: line + 1, from, to, message, severity: severity || 'error' });
 
   const opens = [];                       // block openers awaiting their end
-  const OPENERS = { IF:'ENDIF', FOR:'NEXT', WHILE:'ENDWHILE', REPEAT:'UNTIL', CASE:'ENDCASE',
-                    PROCEDURE:'ENDPROCEDURE', FUNCTION:'ENDFUNCTION' };
-  const CLOSERS = { ENDIF:'IF', NEXT:'FOR', ENDFOR:'FOR', ENDWHILE:'WHILE', UNTIL:'REPEAT',
-                    ENDCASE:'CASE', ENDPROCEDURE:'PROCEDURE', ENDFUNCTION:'FUNCTION' };
 
   lines.forEach((raw, n) => {
-    const noComment = raw.replace(/\/\/.*$/, '');
+    // Hide complete literals without shifting columns or treating a URL as a comment.
+    const noComment = raw.replace(/"[^"]*"|'[^']'|\/\/.*$/g, token => token.startsWith('//') ? '' : ' '.repeat(token.length));
     const text = noComment.trim();
     if (!text) return;
     const indent = noComment.length - noComment.trimStart().length;
@@ -8035,7 +8137,7 @@ function checkSource(src) {
   opens.forEach(o => {
     if (o.recovered || o.line >= lastContent) return;
     const text = lines[o.line];
-    add(o.line, o.indent, text.length, `${o.kw} here has no matching ${OPENERS[o.kw]}`, 'error');
+    add(o.line, o.indent, text.length, missingEndMessage(o.kw), 'error');
   });
 
   return problems.sort((a, b) => a.line - b.line || a.from - b.from);
@@ -8047,6 +8149,46 @@ function checkSource(src) {
   the interpreter, but it carries all the meaning to the reader.
 */
 const INDENT_UNIT = '    ';
+// Validate a proposed repair with the same parser used by Run, without executing
+// any statements. A missing input, bound, mode or condition is the writer's choice.
+function autoFixPseudo(source) {
+  const prepared = prepareMarkSchemeSource(source);
+  const lines = prepared.code.split('\n');
+  const fixes = prepared.allowances.map(a => ({line:a.line, kind:a.kind}));
+  const inserted = [];
+  lines.forEach((line, index) => {
+    let fixed = line.replace(
+      /^(\s*DECLARE\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s+ARRAY\s*:\s*\[/i,
+      '$1 : ARRAY['
+    ).replace(/^(\s*DECLARE\s+[\w, \t]+?)\s+(INTEGER|REAL|CHAR|STRING|BOOLEAN|DATE|ARRAY)\b/i, '$1 : $2');
+    const file = UNQUOTED_OPEN_FILE.exec(line) ||
+      /^\s*(?:(?:READFILE|WRITEFILE|CLOSEFILE)\s+|(?:WHILE|IF|UNTIL)\s+(?:NOT\s+)?EOF\s*\(\s*)([A-Za-z_][\w-]*\.[\w.-]+)(?=\s*(?:,|\)|\/\/|$))/i.exec(line);
+    if (file) fixed = line.replace(file[1], '"' + file[1] + '"');
+    if (fixed !== line) {
+      lines[index] = fixed;
+      fixes.push({line:index + 1, kind:file ? 'filename' : 'declaration'});
+    }
+  });
+  // Limit reparsing on deeply nested or incomplete pasted programs.
+  for (;;) {
+    const code = lines.join('\n');
+    try {
+      parseProgram(tokenize(code));
+      return {code, fixes, inserted};
+    } catch (error) {
+      if (!error.insert || inserted.length >= 12) return {code:source, error};
+      const {after, close} = error.insert;
+      const indent = lines[error.line - 1].match(/^[ \t]*/)[0];
+      const body = lines.slice(error.line, after).filter(s => s.trim() && !s.trimStart().startsWith('//'));
+      // A dedented statement may be intended to run outside this block.
+      if (body.length > 1 && body.some(s => s.search(/\S/) <= indent.length &&
+          !/^\s*(ELSE|THEN|OTHERWISE|ENDIF)\b/i.test(s))) return {code:source, error};
+      lines.splice(after, 0, indent + close);
+      inserted.push({line:after + 1, close, opener:error.line});
+    }
+  }
+}
+
 const AUTO_CLOSE = { IF:'ENDIF', WHILE:'ENDWHILE', CASE:'ENDCASE', REPEAT:'UNTIL ',
                      PROCEDURE:'ENDPROCEDURE', FUNCTION:'ENDFUNCTION' };
 
@@ -12196,7 +12338,7 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
   emptyFileSet, readFileSet, addFile, renameFile, closeFile, selectFile,
   updateActive, activeFile, uniqueFileName, fileName, FILESET_VERSION, MAX_FILES,
   contrastRatio, Env, MAX_FILE_LINES, MAX_DEPTH, MAX_STEPS, TIME_LIMIT_MS, hoistRoutines,
-  highlight, highlightTokens, checkSource, prepareMarkSchemeSource, indentFor, dedentFor, DEDENT_WORDS, AUTO_CLOSE,
+  highlight, highlightTokens, checkSource, prepareMarkSchemeSource, autoFixPseudo, indentFor, dedentFor, DEDENT_WORDS, AUTO_CLOSE,
   buildSharedQuestion, exportQuestion, importQuestion, SHARE_SCHEMA }; } catch (e) {}
 </script>
 
@@ -13693,6 +13835,100 @@ try { if (typeof module !== 'undefined') module.exports = { runProgram, createRu
       'and do not present one cohort with no comparison group as proof that the app caused the change.</p>';
   }
 
+  // Only an explicit send leaves the browser. Never read older notes or saved files.
+  const feedbackDialog = $('feedback-dialog'), feedbackForm = $('feedback-form');
+  const feedbackText = $('feedback-message'), feedbackCode = $('feedback-include');
+  const feedbackSend = $('feedback-submit'), feedbackCancel = $('feedback-cancel');
+  let feedbackDraft, feedbackOpener;
+  function feedbackLength() {
+    $('feedback-length').textContent = feedbackText.value.length + ' / 2000';
+  }
+  function openFeedback(event) {
+    feedbackOpener = event.currentTarget;
+    const fromProgress = feedbackOpener === $('btn-fb-send');
+    feedbackForm.reset();
+    feedbackDraft = {};
+    feedbackText.value = fromProgress ? $('fb-text').value : '';
+    $('feedback-category').value = fromProgress || currentView !== 'ide' ? 'other' : 'bug';
+    $('feedback-rating').hidden = !fromProgress;
+    if (fromProgress) {
+      feedbackDraft.role = $('fb-role').value;
+      feedbackDraft.rating = Number($('fb-rating').value);
+      $('feedback-rating').textContent = 'Also sending your role (' + feedbackDraft.role + ') and rating (' + feedbackDraft.rating + '/5).';
+    }
+    $('feedback-attachment').hidden = currentView !== 'ide' || !ideSrc.value.trim();
+    feedbackCode.disabled = ideSrc.value.length > 16000;
+    $('feedback-note').textContent = feedbackCode.disabled
+      ? 'Code is longer than 16,000 characters. Paste a short example in your message instead.'
+      : 'Your inputs, text files and other tabs stay on this device.';
+    $('feedback-preview').hidden = true;
+    feedbackCode.checked = false;
+    feedbackLength();
+    $('feedback-fields').hidden = feedbackSend.hidden = false;
+    feedbackCancel.textContent = 'Cancel';
+    say('feedback-status', '');
+    feedbackDialog.showModal();
+  }
+  $('ide-feedback').onclick = $('feedback-footer').onclick = $('btn-fb-send').onclick = openFeedback;
+  feedbackText.oninput = feedbackLength;
+  feedbackCode.onchange = () => {
+    $('feedback-preview').textContent = feedbackCode.checked ? ideSrc.value : '';
+    $('feedback-preview').hidden = !feedbackCode.checked;
+  };
+  feedbackCancel.onclick = () => feedbackDialog.close();
+  feedbackDialog.oncancel = ev => { if (feedbackSend.disabled) ev.preventDefault(); };
+  feedbackDialog.onclose = () => {
+    feedbackForm.reset();
+    $('feedback-preview').textContent = '';
+    feedbackDraft = null;
+    feedbackOpener.focus({preventScroll:true});
+  };
+  feedbackForm.onsubmit = async ev => {
+    ev.preventDefault();
+    if (feedbackSend.disabled || feedbackSend.hidden) return;
+    const message = feedbackText.value.trim();
+    if (!message || message.length > 2000) {
+      say('feedback-status', 'Write a message of 1 to 2,000 characters.', 'err');
+      feedbackText.focus();
+      return;
+    }
+    const includeCode = !$('feedback-attachment').hidden && feedbackCode.checked;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    feedbackCancel.disabled = feedbackSend.disabled = $('feedback-fields').disabled = true;
+    say('feedback-status', 'Sending…');
+    try {
+      feedbackDraft.nonce ||= crypto.randomUUID();
+      const response = await fetch('/api/feedback', {
+        method:'POST', headers:{'Content-Type':'application/json'}, signal:controller.signal,
+        credentials:'omit', redirect:'error', referrerPolicy:'origin',
+        body:JSON.stringify({ ...feedbackDraft, category:$('feedback-category').value, message,
+          includeCode, ...(includeCode && {code:$('feedback-preview').textContent}) })
+      });
+      if (response.status === 429) {
+        say('feedback-status', 'Too many reports. Wait a minute, then try again.', 'err');
+        return;
+      }
+      if (response.status !== 201) throw new Error();
+      const {receipt} = await response.json();
+      if (!/^[a-f0-9]{10}$/.test(receipt)) throw new Error();
+      const confirmation = 'Feedback sent. Thank you! Receipt #' + receipt;
+      if (feedbackDraft.role) {
+        $('fb-text').value = '';
+        say('ev-status', confirmation, 'ok');
+      }
+      $('feedback-fields').hidden = feedbackSend.hidden = true;
+      feedbackCancel.textContent = 'Done';
+      say('feedback-status', confirmation, 'ok');
+    } catch {
+      say('feedback-status', 'Delivery unconfirmed. Check your connection and retry here. Your message is still in this form.', 'err');
+    } finally {
+      clearTimeout(timeout);
+      feedbackCancel.disabled = feedbackSend.disabled = $('feedback-fields').disabled = false;
+      (feedbackSend.hidden ? feedbackCancel : feedbackSend).focus();
+    }
+  };
+
   $('btn-fb-save').addEventListener('click', () => {
     const text = $('fb-text').value.trim();
     if (!text) { toast('Write a sentence first'); return; }
@@ -14497,7 +14733,7 @@ SELECT name, score FROM Students WHERE score >= 90;`;
     if (!document.fullscreenElement) setFlowFullscreen(false);
   });
   document.addEventListener('keydown', ev => {
-    if (ev.key !== 'Escape' || currentView !== 'flowchart') return;
+    if (ev.key !== 'Escape' || currentView !== 'flowchart' || feedbackDialog.open) return;
     if (flowDrag) cancelFlowDrag();
     else setFlowFullscreen(false);
   });
@@ -15121,6 +15357,7 @@ SELECT name, score FROM Students WHERE score >= 90;`;
   // The converters hand their result to the IDE, which is the one place code
   // is written and run. Two editors was one too many.
   function sendToIDE(text, inputs) {
+    ideRememberFix(null);
     ideSrc.value = text;
     $('ide-inputs').value = inputs || '';
     ideReset(); idePaint(); ideCheck(); ideSave();
@@ -15405,6 +15642,7 @@ CLOSEFILE ${file}`;
   /* Put a file into the editor. The run state belongs to the old file, so it
      is thrown away rather than shown against the new one. */
   function ideShow(file) {
+    ideRememberFix(null);
     ideSrc.value = file.code;
     $('ide-inputs').value = file.inputs || '';
     $('ide-name').value = fileStem(file.name);
@@ -15715,7 +15953,7 @@ CLOSEFILE ${file}`;
     $('ide-run').hidden = on;
     $('ide-stop').hidden = !ideRun || ideRun.done;
     const disabled = on || ideCommittingFiles;
-    ['ide-run', 'ide-step', 'ide-continue', 'ide-reset', 'ide-text-files'].forEach(id => {
+    ['ide-run', 'ide-step', 'ide-continue', 'ide-reset', 'ide-text-files', 'ide-autofix'].forEach(id => {
       $(id).disabled = disabled;
     });
   }
@@ -15927,16 +16165,108 @@ CLOSEFILE ${file}`;
     ideCheck();
   }
 
-  function autoFixPseudo(source) {
-    return String(source).split('\n').map(line => line.replace(
-      /^(\s*DECLARE\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s+ARRAY\s*:\s*\[/i,
-      '$1 : ARRAY['
-    )).join('\n');
+  // Keep the browser's undo history for ordinary edits.
+  let ideBatchEdit = false;
+  function ideReplace(start, end, text) {
+    ideAcHide();
+    ideSrc.focus({preventScroll:true});
+    ideSrc.setSelectionRange(start, end);
+    ideBatchEdit = true;
+    try {
+      if (!document.execCommand('insertText', false, text)) {
+        ideSrc.setRangeText(text, start, end, 'end');
+        ideSrc.dispatchEvent(new Event('input', {bubbles:true}));
+      }
+    } finally { ideBatchEdit = false; }
+    ideAcHide();
+  }
+
+  // WebKit can group a paste and the following whole-document edit into one
+  // undo. Keep a single checkpoint only until the next edit or tab switch.
+  let ideBeforeFix = null;
+  function ideRememberFix(snapshot) {
+    ideBeforeFix = snapshot;
+    $('ide-undo-fix').hidden = !snapshot;
+  }
+  function ideUndoFix() {
+    const before = ideBeforeFix;
+    if (!before) return;
+    ideRememberFix(null);
+    ideSrc.focus({preventScroll:true});
+    document.execCommand('undo');
+    if (ideSrc.value !== before.code) {
+      ideSrc.value = before.code;
+      ideSrc.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+    ideBreaks = before.breaks;
+    ideSrc.setSelectionRange(before.start, before.end);
+    ideAcHide();
+    ideReset();
+    ideSave();
+    ideStatus('Auto-fix undone.');
+  }
+  $('ide-undo-fix').onclick = ideUndoFix;
+  ideSrc.addEventListener('beforeinput', ev => {
+    if (ev.inputType === 'historyUndo' && ev.cancelable && ideBeforeFix) {
+      ev.preventDefault();
+      ideUndoFix();
+    }
+  });
+
+  function ideEditLines(action) {
+    const {value, selectionStart:a, selectionEnd:b, selectionDirection:direction} = ideSrc;
+    const start = value.slice(0,a).lastIndexOf('\n') + 1;
+    const last = a !== b && value[b - 1] === '\n' ? b - 1 : b;
+    const newline = value.indexOf('\n', last);
+    const end = newline < 0 ? value.length : newline;
+    const rows = value.slice(start, end).split('\n');
+    const uncomment = rows.every(row => !row.trim() || /^\s*\/\//.test(row));
+    let firstDelta = 0;
+    const text = rows.map((row, i) => {
+      let edited;
+      if (action === 'indent') edited = INDENT_UNIT + row;
+      else if (action === 'outdent') edited = row.replace(/^(?: {1,4}|\t)/, '');
+      else if (!row.trim()) edited = row;
+      else edited = uncomment ? row.replace(/^(\s*)\/\/ ?/, '$1') : row.replace(/^(\s*)/, '$1// ');
+      if (i === 0) firstDelta = edited.length - row.length;
+      return edited;
+    }).join('\n');
+    if (text === value.slice(start, end)) return;
+    ideReplace(start, end, text);
+    const newStart = a === start && b > a ? a : Math.max(start, a + firstDelta);
+    const newEnd = Math.max(newStart, b + text.length - (end - start));
+    ideSrc.setSelectionRange(newStart, newEnd, direction);
+    ideOverlay();
   }
 
   /* ---- typing: auto-indent and block pairing ---- */
+  let ideLeaveWithTab = false;
+  ideSrc.addEventListener('blur', () => { ideLeaveWithTab = false; });
   ideSrc.addEventListener('keydown', ev => {
+    if (ev.isComposing || ev.key === 'Process') return;
     const val = ideSrc.value, pos = ideSrc.selectionStart;
+    const leave = ideLeaveWithTab;
+    ideLeaveWithTab = false;
+    if (ev.key === 'Tab' && leave) return;
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+      if (ev.key.toLowerCase() === 'z' && !ev.shiftKey && ideBeforeFix) {
+        ev.preventDefault(); ideUndoFix(); return;
+      }
+      if (ev.key === 'Enter') { ideAcHide(); return; } // Run is handled on document.
+      if (ev.key === ' ') { ev.preventDefault(); ideAcShow(); return; }
+      const action = {'/':'comment', '[':'outdent', ']':'indent'}[ev.key];
+      if (action) { ev.preventDefault(); ideAcHide(); ideEditLines(action); }
+      return;
+    }
+    if (ev.altKey) return;
+    if (ev.key === 'Escape') {
+      ideLeaveWithTab = true;
+      if (!ideAcBox.hidden) { ev.preventDefault(); ideAcHide(); }
+      return;
+    }
+    if (ev.key === 'Tab' && ev.shiftKey) {
+      ev.preventDefault(); ideAcHide(); ideEditLines('outdent'); return;
+    }
 
     // While the list is open it owns the arrow keys, Enter, Tab and Escape.
     if (!ideAcBox.hidden && (ideAcRange.caret !== pos || ideSrc.selectionEnd !== pos)) ideAcHide();
@@ -15944,14 +16274,12 @@ CLOSEFILE ${file}`;
       if (ev.key === 'ArrowDown') { ev.preventDefault(); ideAcMove(1); return; }
       if (ev.key === 'ArrowUp')   { ev.preventDefault(); ideAcMove(-1); return; }
       if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); ideAcAccept(); return; }
-      if (ev.key === 'Escape')    { ev.preventDefault(); ideAcHide(); return; }
     }
-    // Ctrl+Space asks for the list even when it closed itself.
-    if ((ev.ctrlKey || ev.metaKey) && ev.key === ' ') { ev.preventDefault(); ideAcShow(); return; }
 
     if (ev.key === 'Tab') {
       ev.preventDefault();
-      document.execCommand('insertText', false, '    ');
+      if (ideSrc.selectionEnd !== pos) ideEditLines('indent');
+      else document.execCommand('insertText', false, INDENT_UNIT);
       return;
     }
     if (ev.key === 'Enter') {
@@ -15979,8 +16307,9 @@ CLOSEFILE ${file}`;
   // Typing a block ender pulls the line back out a level, as soon as the word
   // is complete — the moment it is obviously an ender, not before.
   ideSrc.addEventListener('input', ev => {
+    if (ideBeforeFix) ideRememberFix(null);
     let val = ideSrc.value, pos = ideSrc.selectionStart;
-    if (ev.inputType === 'insertText' && val.slice(pos - 2, pos) === '<-') {
+    if (!ideBatchEdit && ev.inputType === 'insertText' && val.slice(pos - 2, pos) === '<-') {
       ideSrc.value = val.slice(0, pos - 2) + '←' + val.slice(pos);
       pos--;
       ideSrc.setSelectionRange(pos, pos);
@@ -15989,7 +16318,7 @@ CLOSEFILE ${file}`;
     const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
     const line = val.slice(lineStart, pos);
     const word = line.trim().toUpperCase();
-    if (ev.inputType === 'insertText' && DEDENT_WORDS.has(word)) {
+    if (!ideBatchEdit && ev.inputType === 'insertText' && DEDENT_WORDS.has(word)) {
       const indent = (line.match(/^[ \t]*/) || [''])[0];
       const pulled = dedentFor(indent);
       if (pulled !== indent) {
@@ -16006,7 +16335,7 @@ CLOSEFILE ${file}`;
     idePaintSoon();
     ideOverlay();
     // File modes are available after typing or pasting an OPENFILE header.
-    if (ev.inputType === 'insertText' || /^\s*OPENFILE\b/i.test(ideSrc.value.slice(lineStart, ideSrc.selectionStart))) ideAcShow();
+    if (!ideBatchEdit && (ev.inputType === 'insertText' || /^\s*OPENFILE\b/i.test(ideSrc.value.slice(lineStart, ideSrc.selectionStart)))) ideAcShow();
     else ideAcHide();
     ideSave();
   });
@@ -16200,6 +16529,7 @@ CLOSEFILE ${file}`;
   }
   wireTablist($('view-ide').querySelector('.inspector-tabs'), DTABS, ideTab);
 
+  $('ide-shortcuts').onclick = () => $('ide-keys').showModal();
   $('ide-text-files').addEventListener('click', openTextWorkspace);
   $('ide-text-create').addEventListener('submit', async event => {
     event.preventDefault();
@@ -16245,18 +16575,33 @@ CLOSEFILE ${file}`;
   $('ide-continue').addEventListener('click', ideContinue);
   $('ide-reset').addEventListener('click', ideReset);
   $('ide-autofix').addEventListener('click', () => {
-    const fixed = autoFixPseudo(ideSrc.value);
-    if (fixed === ideSrc.value) {
-      ideRunError = null;
+    const {code, fixes, inserted, error} = autoFixPseudo(ideSrc.value);
+    if (error) { ideFail(error); return; }
+    if (code === ideSrc.value) {
       ideCheck();
-      ideStatus('No safe fixes found.');
+      if (ideRunError || ideRun?.waiting) return;
+      const problem = ideProblems.find(p => p.severity !== 'warning');
+      if (problem) ideStatus('Line ' + problem.line + ': ' + problem.message, 'err');
+      else ideStatus('No syntax changes needed.');
       return;
     }
-    ideSrc.value = fixed;
-    ideSrc.setSelectionRange(fixed.length, fixed.length);
-    ideSrc.dispatchEvent(new Event('input', { bubbles:true }));
-    ideCheck();
-    ideStatus('Fixed the ARRAY declaration.');
+    const before = {code:ideSrc.value, start:ideSrc.selectionStart, end:ideSrc.selectionEnd, breaks:new Set(ideBreaks)};
+    ideReplace(0, ideSrc.value.length, code);
+    ideRememberFix(before);
+    for (const {line} of inserted) {
+      ideBreaks = new Set([...ideBreaks].map(n => n >= line ? n + 1 : n));
+    }
+    ideReset();
+    const notes = inserted.slice(0, 2).map(edit => 'Line ' + edit.line + ': added ' + edit.close + ' for line ' + edit.opener + '.');
+    if (inserted.length > 2) notes.push('Closed ' + inserted.length + ' blocks in total.');
+    const changed = [...new Set(fixes.map(f => f.line))];
+    if (changed.length > 5) notes.push('Corrected notation on ' + changed.length + ' lines.');
+    else if (changed.length) notes.push('Corrected notation on ' + (changed.length === 1 ? 'line ' : 'lines ') + changed.join(', ') + '.');
+    if (fixes.some(f => f.kind === 'filename')) notes.push('Put literal file names in quotes.');
+    if (fixes.some(f => f.kind === 'declaration')) notes.push('Place : before the type in DECLARE.');
+    if (fixes.some(f => f.kind === 'assign')) notes.push('← assigns a value. = compares values.');
+    ideGoToLine(inserted[0]?.line || changed[0], 0, 0);
+    ideStatus(notes.join(' '), 'ok');
   });
   $('ide-tabs').addEventListener('click', ev => {
     const close = ev.target.closest('[data-close]');
@@ -16322,7 +16667,7 @@ CLOSEFILE ${file}`;
   });
 
   document.addEventListener('keydown', ev => {
-    if (currentView !== 'ide' || textFileDialog.open) return;
+    if (ev.defaultPrevented || ev.isComposing || currentView !== 'ide' || document.querySelector('dialog[open]')) return;
     if (ev.key === 'Escape' && ideRun && !ideRun.done) { ev.preventDefault(); ideStopRun(); return; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') { ev.preventDefault(); ideRunAll(); }
     else if (ev.key === 'F10') { ev.preventDefault(); ideStepOnce(); }

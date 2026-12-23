@@ -5,7 +5,39 @@ const vm = require('node:vm');
 const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
 const context = { module:{exports:{}}, console };
 vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], context);
-const { runProgram, createRun, createStore, memoryBackend } = context.module.exports;
+const { runProgram, createRun, createStore, memoryBackend, autoFixPseudo, checkSource } = context.module.exports;
+test('Auto-fix closes nested blocks from the inside and only assigns at a statement target', () => {
+  const source = 'DECLARE i INTEGER\nFOR i = 1 TO 2\n    IF i = 1 THEN\n        PRINT "Yes";';
+  const fixed = autoFixPseudo(source).code;
+  assert.equal(fixed,'DECLARE i : INTEGER\nFOR i ← 1 TO 2\n    IF i = 1 THEN\n        OUTPUT "Yes"\n    ENDIF\nNEXT i');
+  assert.equal(runProgram(fixed,'').env.output.join(''),'Yes');
+  assert.equal(autoFixPseudo(fixed).code, fixed);
+  assert.equal(autoFixPseudo(source + '\nNEXT i').code, fixed);
+  for (const [header,body,end] of [
+    ['PROCEDURE Test()', 'OUTPUT 2','ENDPROCEDURE'],
+    ['FUNCTION Test() RETURNS INTEGER','RETURN 2','ENDFUNCTION'],
+    ['WHILE FALSE DO','OUTPUT 0','ENDWHILE'],
+    ['CASE OF 2','2: OUTPUT "Pass"','ENDCASE']
+  ]) {
+    const text = header + '\n    ' + body;
+    assert.equal(autoFixPseudo(text).code, text + '\n' + end);
+  }
+});
+test('Auto-fix leaves uncertain boundaries, modes, bounds, stray ends and literal text alone', () => {
+  for (const source of ['REPEAT\n    OUTPUT 2','IF FALSE THEN\n    OUTPUT 2\nOUTPUT 3',
+    'FOR i ← 1 TO\nNEXT i','NEXT i','OPENFILE "AllScores.txt" FOR i ← 1 TO\n\nNEXT i']) {
+    const fix = autoFixPseudo(source);
+    assert.equal(fix.code,source);
+    assert.ok(fix.error?.line);
+  }
+  const literal = 'OUTPUT "Don’t change ( // = == [0] or ;" // ‘x’ == ;';
+  assert.equal(autoFixPseudo(literal).code,literal);
+  assert.equal(checkSource(literal).length,0);
+  const files = 'OPENFILE Students.txt FOR READ\nWHILE NOT EOF(Students.txt) DO\n    READFILE Students.txt, name\nENDWHILE\nCLOSEFILE Students.txt';
+  assert.equal(autoFixPseudo(files).code,files.replaceAll('Students.txt','"Students.txt"'));
+  const variable = 'DECLARE f : STRING\nf ← "Students.txt"\nOPENFILE f FOR READ\nCLOSEFILE f';
+  assert.equal(autoFixPseudo(variable).code,variable);
+});
 for (const sample of require('./classroom-programs.cjs')) {
   test(sample.name, () => {
     const result = runProgram(sample.code, sample.inputs || '');
