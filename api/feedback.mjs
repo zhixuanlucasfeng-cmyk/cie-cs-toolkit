@@ -8,31 +8,37 @@ const reply = (status, data = {}) => Response.json(data, {status, headers:{
   'Cache-Control':'private, no-store', 'X-Robots-Tag':'noindex', 'X-Content-Type-Options':'nosniff'
 }});
 
-// Send only fixed labels and the short receipt. The private report never leaves Blob.
+// Send only fixed labels, the inbox link and the receipt to the mail service.
 async function notifyOwner(form, category, receipt) {
   const labels = {bug:'Something broke', result:'Unexpected result', feature:'Feature request', other:'Other feedback'};
   const body = JSON.stringify({
     _subject:'[DryRun] ' + labels[category] + ' #' + receipt,
     Category:labels[category], Receipt:'#' + receipt, Inbox:'https://dryruncs.com/feedback-inbox'
   });
-  try {
-    for (let attempt = 0; attempt < 2; attempt++) {
+  let failure;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
       const response = await fetch('https://formsubmit.co/ajax/' + form, {
-        method:'POST', body, redirect:'error', signal:AbortSignal.timeout(45000),
+        method:'POST', body, redirect:'error', signal:AbortSignal.timeout(105000),
         headers:{Accept:'application/json', 'Content-Type':'application/json',
           Origin:'https://dryruncs.com', Referer:'https://dryruncs.com/'}
       });
+      failure = 'HTTP ' + response.status;
       if (response.ok) {
-        const {success} = await response.json();
-        if (success === true || success === 'true') return;
+        const result = await response.json().catch(() => null);
+        if (result?.success === true || result?.success === 'true') return;
+        failure = result ? 'provider declined' : 'invalid response';
       }
-      if (attempt || (response.status !== 429 && response.status < 500)) break;
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (response.status !== 429 && response.status < 500) break;
+    } catch (error) {
+      // Retry a failed connection, but do not resend after an ambiguous timeout.
+      const beforeSend = ['UND_ERR_CONNECT_TIMEOUT','ECONNREFUSED','EAI_AGAIN'].includes(error.cause?.code);
+      failure = beforeSend ? 'connect' : error.name === 'TimeoutError' ? 'timeout' : 'network';
+      if (!beforeSend) break;
     }
-  } catch {
-    // A lost response can mean the email was sent. Never log the private endpoint.
+    if (!attempt) await new Promise(resolve => setTimeout(resolve, 1500));
   }
-  console.error('Feedback email not confirmed for #' + receipt);
+  console.error('Feedback email not confirmed for #' + receipt + ' (' + failure + ')');
 }
 
 // A short burst guard per warm instance. Neither addresses nor counters go into Blob.

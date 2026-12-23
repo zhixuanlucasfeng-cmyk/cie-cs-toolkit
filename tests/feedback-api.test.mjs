@@ -122,6 +122,7 @@ test('a mail service failure never loses a saved report or exposes the destinati
   assert.equal(log.mock.callCount(),1);
   const entry = JSON.stringify(log.mock.calls[0].arguments);
   assert.match(entry,new RegExp(receipt));
+  assert.match(entry,/provider declined/);
   assert.ok(!entry.includes(process.env.FEEDBACK_FORM_ID));
 });
 
@@ -139,9 +140,10 @@ test('failed storage never notifies, and a stalled mail server does not block th
   const response = await post(submission);
   assert.equal(response.status,201);
   assert.equal(send.mock.callCount(),1);
-  mail.reject(new Error('timeout'));
+  mail.reject(new DOMException('timed out', 'TimeoutError'));
   await Promise.all(deliveries);
   assert.equal(log.mock.callCount(),1);
+  assert.match(log.mock.calls[0].arguments[0],/timeout/);
   assert.equal((await post(submission)).status,201);
   assert.equal(send.mock.callCount(),1);
 });
