@@ -4,12 +4,8 @@ import {createHash, randomBytes, randomUUID} from 'node:crypto';
 
 // Exercise the deployed handlers without any production credentials or network access.
 const files = new Map();
-const deliveries = [];
 let storageOffline = false;
 delete process.env.FEEDBACK_FORM_ID;
-mock.module('@vercel/functions', {namedExports:{
-  waitUntil(task) { deliveries.push(task); }
-}});
 mock.module('@vercel/blob', {namedExports:{
   async put(path, body, options) {
     if (storageOffline) throw new Error('storage unavailable');
@@ -82,99 +78,32 @@ test('retries keep one receipt, only allowed fields are stored and the owner can
   assert.equal(older.reports.length,1);
   assert.equal(older.reports[0].receipt,receipt);
   assert.equal(older.next,null);
-  assert.equal(deliveries.length,0);
+  assert.equal(first.headers.get('X-Feedback-Form'),null);
 });
 
-test('only newly saved feedback notifies the owner and only with non-private metadata',async t => {
+test('only a newly stored report gets the public form alias and retry receipts stay stable', async t => {
   process.env.FEEDBACK_FORM_ID = 'a'.repeat(32);
-  t.after(() => { delete process.env.FEEDBACK_FORM_ID; });
-  const send = t.mock.method(globalThis,'fetch', async () => Response.json({success:'true'}));
-  const submission = {...report,nonce:randomUUID(),role:'student',rating:3,includeCode:true,
-    code:'OUTPUT "confidential"',message:'Do not email my message.',to:'other@example.org'};
-  assert.equal((await post({...submission,category:'bad'})).status,400);
-  const first = await post(submission);
-  const {receipt} = await first.json();
-  assert.equal(first.status,201);
-  assert.equal((await (await post(submission)).json()).receipt,receipt);
-  await Promise.all(deliveries);
-  assert.equal(send.mock.callCount(),1);
-  const [address,options] = send.mock.calls[0].arguments;
-  assert.equal(address,'https://formsubmit.co/ajax/'+process.env.FEEDBACK_FORM_ID);
-  assert.equal(options.method,'POST');
-  assert.equal(options.redirect,'error');
-  assert.match(options.headers['User-Agent'],/^DryRunCS\//);
-  assert.equal(options.headers.Origin,site);
-  assert.equal(options.headers.Referer,site+'/');
-  assert.deepEqual(JSON.parse(options.body),{
-    _subject:'[DryRun] Feature request #'+receipt,
-    Category:'Feature request',Receipt:'#'+receipt,Inbox:site+'/feedback-inbox'
-  });
-  assert.equal(JSON.stringify(send.mock.calls[0].arguments).includes(submission.nonce),false);
-});
-
-test('a mail service failure never loses a saved report or exposes the destination',async t => {
-  process.env.FEEDBACK_FORM_ID = 'b'.repeat(32);
-  t.after(() => { delete process.env.FEEDBACK_FORM_ID; });
-  const log = t.mock.method(console,'error',()=>{});
-  t.mock.method(globalThis,'fetch',async () => Response.json({success:'false',message:process.env.FEEDBACK_FORM_ID}));
-  const response = await post({...report,nonce:randomUUID(),category:'bug'});
-  assert.equal(response.status,201);
-  const {receipt} = await response.json();
-  await Promise.all(deliveries);
-  assert.ok([...files.keys()].some(key=>key.startsWith('feedback/v1/'+receipt)));
-  assert.equal(log.mock.callCount(),1);
-  const entry = JSON.stringify(log.mock.calls[0].arguments);
-  assert.match(entry,new RegExp(receipt));
-  assert.match(entry,/provider declined/);
-  assert.ok(!entry.includes(process.env.FEEDBACK_FORM_ID));
-});
-
-test('failed storage never notifies, and a stalled mail server does not block the receipt',async t => {
-  process.env.FEEDBACK_FORM_ID = 'c'.repeat(32);
-  t.after(() => { storageOffline = false; delete process.env.FEEDBACK_FORM_ID; });
-  const log = t.mock.method(console,'error',()=>{});
-  const mail = Promise.withResolvers();
-  const send = t.mock.method(globalThis,'fetch',() => mail.promise);
-  const submission = {...report,nonce:randomUUID(),category:'result'};
+  t.after(() => { delete process.env.FEEDBACK_FORM_ID; storageOffline=false; });
+  const submission = {...report,nonce:randomUUID(),includeCode:true,code:'OUTPUT "private"',to:'other@example.org'};
+  const rejected = await post({...submission,category:'bad'});
+  assert.equal(rejected.status,400);
+  assert.equal(rejected.headers.get('X-Feedback-Form'),null);
   storageOffline = true;
-  assert.equal((await post(submission)).status,503);
-  assert.equal(send.mock.callCount(),0);
+  const failed = await post(submission);
+  assert.equal(failed.status,503);
+  assert.equal(failed.headers.get('X-Feedback-Form'),null);
   storageOffline = false;
-  const response = await post(submission);
-  assert.equal(response.status,201);
-  assert.equal(send.mock.callCount(),1);
-  mail.reject(new DOMException('timed out', 'TimeoutError'));
-  await Promise.all(deliveries);
-  assert.equal(log.mock.callCount(),1);
-  assert.match(log.mock.calls[0].arguments[0],/timeout/);
-  assert.equal((await post(submission)).status,201);
-  assert.equal(send.mock.callCount(),1);
-});
-
-test('a temporary provider failure retries the same notification without writing twice',async t => {
-  process.env.FEEDBACK_FORM_ID = 'd'.repeat(32);
-  t.after(() => { delete process.env.FEEDBACK_FORM_ID; });
-  const size = files.size;
-  const send = t.mock.method(globalThis,'fetch',async () => Response.json({success:true}));
-  send.mock.mockImplementationOnce(async () => new Response('',{status:503}));
-  const response = await post({...report,nonce:randomUUID(),category:'other'},{'x-real-ip':'192.0.2.1'});
-  assert.equal(response.status,201);
-  await Promise.all(deliveries);
-  assert.equal(files.size,size+1);
-  assert.equal(send.mock.callCount(),2);
-  assert.equal(send.mock.calls[0].arguments[1].body,send.mock.calls[1].arguments[1].body);
-});
-
-test('a provider refusal is redacted and never retried',async t => {
-  process.env.FEEDBACK_FORM_ID = 'e'.repeat(32);
-  t.after(() => { delete process.env.FEEDBACK_FORM_ID; });
-  const log = t.mock.method(console,'error',()=>{});
-  const send = t.mock.method(globalThis,'fetch',async () => new Response(process.env.FEEDBACK_FORM_ID,
-    {status:403,headers:{'cf-mitigated':'challenge'}}));
-  const result = await post({...report,nonce:randomUUID()},{'x-real-ip':'192.0.2.2'});
-  assert.equal(result.status,201);
-  const {receipt} = await result.json();
-  await Promise.all(deliveries);
-  assert.equal(send.mock.callCount(),1);
-  assert.deepEqual(log.mock.calls[0].arguments,['Feedback email not confirmed for #'+receipt+' (HTTP 403 challenge)']);
+  const first = await post(submission);
+  assert.equal(first.status,201);
+  const {receipt} = await first.json();
+  assert.equal(first.headers.get('X-Feedback-Form'),process.env.FEEDBACK_FORM_ID);
+  const repeated = await post(submission);
+  assert.equal(repeated.status,201);
+  assert.deepEqual(await repeated.json(),{receipt});
+  assert.equal(repeated.headers.get('X-Feedback-Form'),null);
+  assert.equal((await read(ownerKey)).headers.get('X-Feedback-Form'),null);
+  process.env.FEEDBACK_FORM_ID='owner@example.org';
+  const misconfigured = await post({...report,nonce:randomUUID()});
+  assert.equal(misconfigured.status,201);
+  assert.equal(misconfigured.headers.get('X-Feedback-Form'),null);
 });

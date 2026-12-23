@@ -1,5 +1,44 @@
 const {test, expect} = require('@playwright/test');
 
+test('only a new receipt triggers email and the public alert contains no student data', async ({page}) => {
+  const alias = 'a'.repeat(32);
+  const notices = [];
+  let saves = 0;
+  await page.route('**/api/feedback',route => {
+    saves++;
+    if (saves === 1) return route.fulfill({status:503});
+    return route.fulfill({status:201,json:{receipt:'ab12345678'},
+      headers:saves === 2 ? {'X-Feedback-Form':alias} : {}});
+  });
+  await page.route('https://formsubmit.co/**',async route => {
+    const req = route.request();
+    notices.push({url:req.url(),method:req.method(),body:Object.fromEntries(new URLSearchParams(req.postData()))});
+    await route.abort();
+  });
+  await page.goto('/');
+  await page.fill('#ide-src','OUTPUT "private code"');
+  await page.click('#ide-feedback');
+  await page.selectOption('#feedback-category','feature');
+  await page.fill('#feedback-message','private comment');
+  await page.check('#feedback-include');
+  await page.click('#feedback-submit');
+  await expect(page.locator('#feedback-status')).toContainText('Delivery unconfirmed');
+  expect(notices).toHaveLength(0);
+  await page.click('#feedback-submit');
+  await expect(page.locator('#feedback-status')).toContainText('#ab12345678');
+  await expect.poll(() => notices.length).toBe(1);
+  expect(notices[0]).toEqual({method:'POST',url:'https://formsubmit.co/ajax/'+alias,
+    body:{_subject:'[DryRun] Feature request #ab12345678',Category:'Feature request',
+      Receipt:'#ab12345678',Inbox:'https://dryruncs.com/feedback-inbox'}});
+  await expect(page.locator('#feedback-status')).toContainText('No need to resend');
+  await page.click('#feedback-cancel');
+  await page.click('#ide-feedback');
+  await page.fill('#feedback-message','Another message');
+  await page.click('#feedback-submit');
+  await expect(page.locator('#feedback-status')).toContainText('#ab12345678');
+  expect(notices).toHaveLength(1);
+});
+
 test('a private report needs no course, retries without data loss and only sends code on request', async ({page}) => {
   const received = [];
   await page.route('**/api/feedback', async route => {
@@ -44,9 +83,14 @@ test('a private report needs no course, retries without data loss and only sends
 
 test('Progress separates local notes from deliberate submissions', async ({page}) => {
   const reports = [];
+  const notices = [];
   await page.route('**/api/feedback', route => {
     reports.push(route.request().postDataJSON());
-    return route.fulfill({status:201, json:{receipt:'123456abcd'}});
+    return route.fulfill({status:201, json:{receipt:'123456abcd'}, headers:{'X-Feedback-Form':'b'.repeat(32)}});
+  });
+  await page.route('https://formsubmit.co/**', route => {
+    notices.push(Object.fromEntries(new URLSearchParams(route.request().postData())));
+    return route.fulfill({status:200, json:{success:'true'}, headers:{'Access-Control-Allow-Origin':'*'}});
   });
   await page.goto('/onboarding');
   await page.locator('[data-qual="0478"]').click();
@@ -58,6 +102,7 @@ test('Progress separates local notes from deliberate submissions', async ({page}
   await page.reload();
   await expect(page.locator('#ev-feedback-list')).toContainText('My local note');
   expect(reports).toHaveLength(0);
+  expect(notices).toHaveLength(0);
   await page.selectOption('#fb-role','teacher');
   await page.selectOption('#fb-rating','4');
   await page.fill('#fb-text','More exercises please');
@@ -67,6 +112,9 @@ test('Progress separates local notes from deliberate submissions', async ({page}
   await page.selectOption('#feedback-category','feature');
   await page.click('#feedback-submit');
   await expect(page.locator('#feedback-status')).toContainText('#123456abcd');
+  await expect.poll(() => notices).toEqual([{_subject:'[DryRun] Feature request #123456abcd',
+    Category:'Feature request',Receipt:'#123456abcd',Inbox:'https://dryruncs.com/feedback-inbox'}]);
+  await expect(page.locator('#feedback-status')).toContainText('Feedback sent.');
   expect(reports).toEqual([{category:'feature', role:'teacher', rating:4, message:'More exercises please', includeCode:false, nonce:expect.any(String)}]);
 });
 
