@@ -40,7 +40,7 @@ Learning counts began partway through 29 December 2026. Previous activity column
 - Runs count completed non-empty IDE executions. Stops, pauses, grading, converter traces and errors do not count.
 - After edit is a subset of runs. An execution error followed by editing and successfully running the same open file qualifies. A successful run alone cannot show that the algorithm is correct.
 - Solved counts the first independent correct answer per question per practice session. Repeated checks and revealed answers are excluded.
-- Daily browser counts use local date stamps. A shared device can group several students, and clearing storage or switching devices can count one person again. Do not sum browser days as unique students or infer individual retention.
+- Daily browser counts use local date stamps. A Web Lock serialises tabs and an IndexedDB date check covers late localStorage updates in WebKit. Opting out clears the corresponding dates. If shared storage or locks are unavailable, simultaneous tabs may overcount. A shared device can group several students, and clearing storage or switching devices can count one person again. Do not sum browser days as unique students or infer individual retention.
 
 Only date, event kind and a first-of-day flag for learning events are accepted. Private Blob stores daily totals. Browser tests intercept the requests. When verifying production, avoid injecting test activity or student work. Classroom feedback is separate and sent only on explicit submission.
 

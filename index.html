@@ -17026,34 +17026,64 @@ CLOSEFILE ${file}`;
     try { sync(); } catch { return; }
     $('return-counts-panel').hidden = false;
 
-    // Hold the lock through the response. A rejected write must not mark this day as counted.
+    // WebKit can grant a lock before another tab's localStorage cache is up to date.
+    // Confirm a possible first action against a committed date, keeping the old
+    // local stamps as a fast path and fallback when IndexedDB is unavailable.
+    function sharedDay(key, value) {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open('dryrun.counts', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('days');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            const tx = db.transaction('days', value === undefined ? 'readonly' : 'readwrite');
+            const days = tx.objectStore('days');
+            const op = value === undefined ? days.get(key) : value === null ? days.delete(key) : days.put(value, key);
+            tx.oncomplete = () => resolve(op.result);
+            tx.onabort = () => reject(tx.error);
+          } catch (error) { reject(error); }
+          finally { db.close(); }
+        };
+      }).catch(() => undefined);
+    }
+    // Hold the lock through the response and date commit. Failed writes can retry.
     let pending = Promise.resolve();
+    function enqueue(task) {
+      const next = () => navigator.locks ? navigator.locks.request('dryrun.counts', task) : task();
+      pending = pending.then(next).catch(() => {});
+    }
     function count(kind) {
       const preference = kind ? activity : visits;
       const stamp = kind === 'solve' ? solveDay : kind ? runDay : visitDay;
       const day = new Date(Date.now() + 14400000).toISOString().slice(0,10);
-      async function send() {
+      enqueue(async () => {
         if (!enabled(preference)) return;
-        const previous = localStorage.getItem(stamp);
-        if (!kind && previous === day) return;
+        const local = localStorage.getItem(stamp);
+        const previous = local === day ? day : await sharedDay(stamp) || local;
+        if (!enabled(preference) || (!kind && previous === day)) return;
         const data = kind ? {kind, day, first:previous !== day} : {kind:previous ? 'returning' : 'new', day};
         const response = await fetch('/api/return-visit', {
           method:'POST', credentials:'omit', referrerPolicy:'origin', keepalive:true,
           headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
         });
-        if (response.status === 204 && enabled(preference)) localStorage.setItem(stamp, day);
-      }
-      const enqueue = () => navigator.locks ? navigator.locks.request('dryrun.counts', send) : send();
-      pending = pending.then(enqueue).catch(() => {});
+        if (response.status === 204 && enabled(preference) && previous !== day) {
+          localStorage.setItem(stamp, day);
+          await sharedDay(stamp, day);
+        }
+      });
     }
     function visit() {
       if (!document.hidden && navigator.onLine && visitBox.checked) count();
     }
     function choose(key, checked) {
       try {
+        const wasEnabled = enabled(key);
         localStorage.setItem(key, checked ? 'yes' : 'no');
-        if (!checked) {
-          for (const name of key === visits ? [visitDay] : [runDay, solveDay]) localStorage.removeItem(name);
+        if (!checked && wasEnabled) {
+          const dates = key === visits ? [visitDay] : [runDay, solveDay];
+          for (const name of dates) localStorage.removeItem(name);
+          enqueue(() => Promise.all(dates.map(name => sharedDay(name, null))));
         }
         sync();
         if (key === visits) visit();

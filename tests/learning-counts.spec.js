@@ -138,6 +138,38 @@ test('failed count writes can retry, and two tabs agree on the first run each Du
   await expect.poll(()=>events.slice(-2)).toEqual([{day:'2026-12-29',kind:'returning'},{day:'2026-12-29',kind:'run',first:true}]);
   await other.close();
 });
+test('a stale tab cannot double count a browser, and opting out clears shared dates',async({page,context})=>{
+  const sent=await collect(page);
+  await enableLearning(page);
+  const other=await context.newPage();
+  // WebKit can grant the lock before propagating the other tab's localStorage write.
+  await other.addInitScript(()=>{
+    const read=Storage.prototype.getItem;
+    Storage.prototype.getItem=function(key){
+      return key==='dryrun.learningCounts.runDay' ? null : read.call(this,key);
+    };
+  });
+  await other.goto('/');
+  await run(page,'OUTPUT 11');
+  await run(other,'OUTPUT 22');
+  await expect.poll(()=>sent.length).toBe(2);
+  expect(sent.map(e=>e.first)).toEqual([true,false]);
+  await other.close();
+  await page.goto('/settings');
+  await page.uncheck('#share-learning-counts');
+  await page.check('#share-learning-counts');
+  await page.locator('footer a[data-route="ide"]').click();
+  await run(page,'OUTPUT 33');
+  await expect.poll(()=>sent.map(e=>e.first)).toEqual([true,false,true]);
+});
+test('a browser without IndexedDB can still deduplicate runs',async({page})=>{
+  const sent=await collect(page);
+  await page.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:undefined}));
+  await enableLearning(page);
+  await run(page,'OUTPUT 7');
+  await run(page,'OUTPUT 8');
+  await expect.poll(()=>sent.map(e=>e.first)).toEqual([true,false]);
+});
 test('owner can view and lock the counts in the private inbox',async({page})=>{
   await page.route('**/api/feedback*',async route=>{
     expect(route.request().headers().authorization).toBe('Bearer '+'x'.repeat(43));
