@@ -389,13 +389,18 @@
   .worksheet-grid { table-layout:fixed; width:100%; max-width:365px; margin:16px 0; }
   .worksheet-grid th, .worksheet-grid td { position:static; border:1px solid var(--border-strong); text-align:center; height:35px; }
   .worksheet-grid th:first-child { width:33%; text-align:left; }
+  .worksheet-grid td { padding:0; }
+  .worksheet-grid input.cell { min-width:0; min-height:42px; padding:2px; font-size:16px; text-align:center; background:var(--surface); }
+  .worksheet-grid input.cell:focus { outline:2px solid var(--accent); outline-offset:-2px; }
+  .worksheet-note { margin-top:10px; }
+  .worksheet-note:empty { display:none; }
   :is(.lesson, #trace-lesson) details { margin:12px 0; }
   :is(.lesson, #trace-lesson) summary { cursor:pointer; color:var(--accent); font-weight:600; padding:9px 0; }
   #trace-lesson caption { text-align:left; padding:8px 0; }
   #trace-lesson table { margin-bottom:12px; }
   @media print {
     body:has(#view-classroom.is-active) > :not(.shell),
-    #rail, #view-classroom :is(button,details,.lesson-teacher,.btn-row) { display:none !important; }
+    #rail, #view-classroom :is(button,details,.lesson-teacher,.btn-row,.worksheet-note,input) { display:none !important; }
     body:has(#view-classroom.is-active) :is(.shell, .workspace) { display:block; min-height:0; padding:0; }
     body:has(#view-classroom.is-active), #view-classroom, #view-classroom * {
       background:white !important; color:#171717 !important; border-color:#777 !important;
@@ -2328,12 +2333,16 @@ CALL ShowDouble(6)</code></pre>
             <div class="lesson-kicker">Week 1 · Trace a loop</div>
             <h2 id="lesson-one-h">When does Total stay the same?</h2>
             <p>Predict Total after each pass. Compare your answers with the trace. When does the program skip the addition, and why?</p>
-            <table class="worksheet-grid">
+            <table class="worksheet-grid" id="week-one-grid" aria-labelledby="lesson-one-h">
               <thead><tr><th scope="row">i</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th><th scope="col">4</th></tr></thead>
               <tbody><tr><th scope="row">Total</th><td></td><td></td><td></td><td></td></tr></tbody>
             </table>
             <p>Change <code>&lt;&gt;</code> to <code>=</code>. Predict the new output before you run it again.</p>
-            <button class="btn primary" id="week-one-open">Open the worked trace</button>
+            <div class="btn-row">
+              <button class="btn" id="week-one-check" hidden>Check totals</button>
+              <button class="btn primary" id="week-one-open">Open the worked trace</button>
+            </div>
+            <p class="worksheet-note" id="week-one-note" role="status"></p>
           </div>
           <div>
             <pre tabindex="0" aria-label="Week 1 loop"><code id="week-one-code">DECLARE Total, i : INTEGER
@@ -2354,7 +2363,7 @@ OUTPUT Total</code></pre>
             <div class="lesson-kicker">Week 2 · Test a boundary</div>
             <h2 id="lesson-two-h">Does a score of 10 earn a bonus?</h2>
             <p>A score of <strong>at least 10</strong> earns 2 points. Any lower score earns 0. Fill in the expected results first, then press Run in the editor. Which test exposes the mistake?</p>
-            <table class="worksheet-grid">
+            <table class="worksheet-grid" id="week-two-grid" aria-labelledby="lesson-two-h">
               <thead><tr><th scope="row">Score</th><th scope="col">9</th><th scope="col">10</th><th scope="col">11</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Expected</th><td></td><td></td><td></td></tr>
@@ -2362,7 +2371,11 @@ OUTPUT Total</code></pre>
               </tbody>
             </table>
             <p>Change one comparison and rerun all three tests. Explain why testing only 9 and 11 could mislead you.</p>
-            <button class="btn primary" id="week-two-open">Open challenge in editor</button>
+            <div class="btn-row">
+              <button class="btn primary" id="week-two-open">Open challenge in editor</button>
+              <button class="btn" id="week-two-check" hidden>Check both rows</button>
+            </div>
+            <p class="worksheet-note" id="week-two-note" role="status"></p>
           </div>
           <div>
             <pre tabindex="0" aria-label="Week 2 challenge"><code id="week-two-code">FUNCTION Bonus(Score : INTEGER) RETURNS INTEGER
@@ -2386,6 +2399,7 @@ CALL ShowBonus(11)</code></pre>
           </div>
         </section>
         <section class="lesson-end">
+          <p class="hint worksheet-note">Your entries stay on this page. Use Back to return from a tool. Reloading clears the tables.</p>
           <h2>Exit ticket</h2>
           <p>Finish this sentence on paper. “I expected ___ because ___. After testing, I would now check ___ first.”</p>
           <div class="writing-lines" aria-hidden="true"></div>
@@ -16907,6 +16921,48 @@ CLOSEFILE ${file}`;
     openTrace(ideSrc.value, $('ide-inputs').value);
   });
   $('classroom-print').onclick = () => window.print();
+  // Keep worksheet predictions in this document only, separate from saved practice and feedback.
+  function worksheet(id, answers, hint, success) {
+    const grid = $(id + '-grid'), note = $(id + '-note'), check = $(id + '-check');
+    const headings = grid.rows[0].cells;
+    const inputs = Array.from(grid.querySelectorAll('td'), cell => {
+      const input = document.createElement('input');
+      input.className = 'cell';
+      input.inputMode = 'numeric';
+      input.autocomplete = 'off';
+      input.maxLength = 4;
+      const row = cell.parentElement.cells[0].textContent;
+      input.setAttribute('aria-label', row + ' at ' + headings[0].textContent + ' = ' + headings[cell.cellIndex].textContent);
+      cell.append(input);
+      return input;
+    });
+    grid.oninput = () => {
+      note.textContent = '';
+      inputs.forEach(input => {
+        input.removeAttribute('aria-invalid');
+        input.classList.remove('is-wrong');
+      });
+    };
+    check.hidden = false;
+    check.onclick = () => {
+      const i = inputs.findIndex((input, n) => !/^\d+$/.test(input.value.trim()) || Number(input.value) !== answers[n]);
+      if (i === -1) { note.textContent = success; return; }
+      const input = inputs[i];
+      input.setAttribute('aria-invalid','true');
+      input.classList.add('is-wrong');
+      note.textContent = input.getAttribute('aria-label') + ' — ' +
+        (input.value.trim() ? hint(i) : 'Enter your prediction here first.');
+      input.focus();
+    };
+  }
+  worksheet('week-one', [1,3,3,7], i => i === 2
+    ? 'The addition is skipped on this pass. Which value carries over?'
+    : 'Start at zero, then add the counter to the previous total whenever the condition is true.',
+    'All four totals match. Why does the loop continue after the skipped addition?');
+  worksheet('week-two', [0,2,2, 0,0,2], i => i < 3
+    ? 'Read the rule “at least 10”. Does that include 10 itself?'
+    : 'Use the original program before your fix. Does the score pass the strict > comparison?',
+    'Both rows match. Only 10 exposes the error. Now include that score and run all three tests again.');
   function openLesson(name, id) {
     if (ideCommittingFiles || ideDriving || (ideRun && !ideRun.done)) {
       toast('Finish or stop the current program before opening this example.');

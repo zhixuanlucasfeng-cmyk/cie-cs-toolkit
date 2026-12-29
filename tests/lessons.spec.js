@@ -73,16 +73,57 @@ test('classroom feedback is optional, labelled and excludes code',async ({page})
 test('printed student worksheet omits solutions even after they were opened',async ({page,browserName},info)=>{
   await page.goto('/classroom');
   for (const item of await page.locator('#view-classroom summary').all()) await item.click();
+  await page.locator('#week-one-grid input').first().fill('99');
+  await page.click('#week-one-check');
   await page.emulateMedia({media:'print'});
   await expect(page.locator('#week-one-code')).toBeVisible();
   await expect(page.locator('#week-two-code')).toBeVisible();
   await expect(page.locator('#view-classroom details:visible')).toHaveCount(0);
   await expect(page.locator('#classroom-feedback')).toBeHidden();
+  await expect(page.locator('.worksheet-grid input:visible')).toHaveCount(0);
+  await expect(page.locator('#week-one-note')).toBeHidden();
   await expect(page.locator('.appbar')).toBeHidden();
   if (browserName === 'chromium') {
     const margin='14mm';
     await page.pdf({path:info.outputPath('worksheet.pdf'),format:'A4',margin:{top:margin,right:margin,bottom:margin,left:margin}});
   }
+});
+
+test('students get a specific hint, can retry and keep their predictions while tracing',async({page})=>{
+  const sent=[];
+  await page.route('**/api/**',route=>{sent.push(route.request().url());return route.abort()});
+  await page.setViewportSize({width:375,height:812});
+  await page.goto('/classroom');
+  const fillRow=async (selector,values)=>{
+    const inputs=page.locator(selector+' input');
+    await expect(inputs).toHaveCount(values.length);
+    for (let i=0;i<values.length;i++) await inputs.nth(i).fill(String(values[i]));
+  };
+  await page.click('#week-one-check');
+  await expect(page.locator('#week-one-note')).toContainText('Total at i = 1');
+  await fillRow('#week-one-grid',[1,3,6,7]);
+  await page.click('#week-one-check');
+  const wrong=page.getByLabel('Total at i = 3');
+  await expect(wrong).toHaveAttribute('aria-invalid','true');
+  await expect(page.locator('#week-one-note')).toContainText('skipped');
+  await page.click('#week-one-open');
+  await page.goBack();
+  await expect(wrong).toHaveValue('6');
+  await wrong.fill('3');
+  await page.click('#week-one-check');
+  await expect(page.locator('#week-one-note')).toContainText('All four');
+  await fillRow('#week-two-grid',[0,2,2,0,2,2]);
+  await page.click('#week-two-check');
+  await expect(page.locator('#week-two-note')).toContainText('Actual at Score = 10');
+  await page.getByLabel('Actual at Score = 10').fill('0');
+  await page.click('#week-two-check');
+  await expect(page.locator('#week-two-note')).toContainText('Both rows');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.click('#classroom-feedback');
+  await expect(page.locator('#feedback-message')).toHaveValue('');
+  expect(sent).toEqual([]);
+  await page.reload();
+  await expect(wrong).toHaveValue('');
 });
 
 test('trace keeps a comma in a name and discards writes to the editor workspace',async ({page})=>{
