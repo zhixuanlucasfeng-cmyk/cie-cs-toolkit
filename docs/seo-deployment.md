@@ -16,14 +16,33 @@ Public canonical pages:
 
 - `/`: Cambridge pseudocode IDE; stays the default screen.
 - `/features`: learning tools and teacher information.
-- `/pseudocode-tools`: trace tables, flowcharts and structured English.
+- `/pseudocode-tools` opens the trace table generator and its worked loop. The English and table converters remain available.
+- `/9618-pseudocode` teaches procedures and functions with a runnable example.
+- `/classroom` includes two short lessons, a printable worksheet and the teacher feedback form.
+- `/flowchart` opens the flowchart workspace.
+- `/assembly` opens the assembly simulator.
 - `/logic`: Boolean logic and truth tables.
 - `/sql`: local DDL/DML practice.
 - `/about`: independence and privacy.
 
 All are pre-rendered with unique title, description, canonical, Open Graph, Twitter metadata and truthful LearningResource/WebPage JSON-LD. Public internal links are real anchors. The main IDE includes visible pseudocode guidance and a runnable example. Rendering does not require a headless-browser build or a new runtime dependency.
 
-`/onboarding`, `/practice`, `/progress`, `/settings` are device-specific, `noindex, follow`, excluded from sitemap. `?selftest` gets an HTTP X-Robots-Tag; the self-test also sets the meta directive. Robots does not block these pages, so crawlers can see noindex. No backend login or private API is configured: optional Supabase SYNC_CONFIG is empty and remains unchanged.
+`/onboarding`, `/practice`, `/progress` and `/settings` are device-specific. They and `?selftest` carry noindex directives and stay out of the sitemap. The owner inbox and classroom PDFs are also noindex. Keep the Google verification meta tag and leave authentication on private feedback reads. A 401 for an unauthenticated GET to `/api/feedback` is expected. The robots rule for `/api/` is a crawl preference only.
+
+For worksheet changes, edit the lesson and the default trace example together. Run the Chromium print test in `tests/lessons.spec.js`, review the generated A4 sheet under `test-results/`, then refresh the student PDF and corresponding teacher guide in `output/pdf/`. The build copies these two public files explicitly. Keep class responses and teacher contacts out of the repository.
+
+## Optional activity counts
+
+In the private `/feedback-inbox`, unlock with the existing owner key and open **Learning counts**. The table includes today and six prior Dubai calendar days. To request a single day from an already linked, authorised checkout run `vercel env run -e production -- node scripts/report-return-visits.mjs YYYY-MM-DD`. Never pass a key in a URL.
+
+Learning counts began partway through 29 December 2026. Previous activity columns are null. A zero indicates no recorded events. Visit consent and learning consent are independent. Neither is required for the lessons. The separate Vercel Web Analytics totals use a different population.
+
+- Runs count completed non-empty IDE executions. Stops, pauses, grading, converter traces and errors do not count.
+- After edit is a subset of runs. An execution error followed by editing and successfully running the same open file qualifies. A successful run alone cannot show that the algorithm is correct.
+- Solved counts the first independent correct answer per question per practice session. Repeated checks and revealed answers are excluded.
+- Daily browser counts use local date stamps. A shared device can group several students, and clearing storage or switching devices can count one person again. Do not sum browser days as unique students or infer individual retention.
+
+Only date, event kind and a first-of-day flag for learning events are accepted. Private Blob stores daily totals. Browser tests intercept the requests. When verifying production, avoid injecting test activity or student work. Classroom feedback is separate and sent only on explicit submission.
 
 The sitemap regenerates from `index:true` entries on every build. To add a page, add the real view/body and its registry entry, then verify it before setting index:true. No fabricated lastmod dates, ratings or prices.
 

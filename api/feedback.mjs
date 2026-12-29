@@ -133,8 +133,18 @@ export async function GET(request) {
   const token = request.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (!token || !/^[a-f0-9]{64}$/.test(expected) ||
       !timingSafeEqual(Buffer.from(hash(token), 'hex'), Buffer.from(expected, 'hex'))) return reply(401);
-  const after = new URL(request.url).searchParams.get('after');
+  const params = new URL(request.url).searchParams;
+  const after = params.get('after');
   try {
+    if (params.get('activity') === 'week') {
+      const {readVisitCounts} = await import('../lib/return-counts.mjs');
+      const now = Date.now() + 4 * 60 * 60 * 1000;
+      const days = await Promise.all(Array.from({length:7}, async (_,i) => {
+        const day = new Date(now - i * 86400000).toISOString().slice(0,10);
+        return {day, ...await readVisitCounts(day)};
+      }));
+      return reply(200, {days});
+    }
     // Sort by the storage timestamp, never by a date supplied by a browser.
     const files = [];
     let batch;

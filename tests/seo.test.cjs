@@ -28,6 +28,22 @@ test('sitemap contains exactly the indexable canonical pages and excludes tests 
   assert.equal(new Set(urls).size,urls.length);
   assert(urls.every(url=>!url.includes('?')));
   assert(read('robots.txt').includes('Sitemap: https://dryruncs.com/sitemap.xml'));
+  assert(read('robots.txt').includes('Disallow: /api/'));
+  for(const route of ['/classroom','/9618-pseudocode','/pseudocode-tools']) {
+    assert(urls.includes('https://dryruncs.com'+route));
+    assert(read('index.html').includes('href="'+route+'"'));
+  }
+  assert(!urls.some(url=>/feedback|api\//.test(url)));
+});
+test('the classroom worksheet and trace tool use the same loop, even with JavaScript off',()=>{
+  const lesson=read('classroom.html').match(/<code id="week-one-code">([\s\S]*?)<\/code>/)[1];
+  const trace=read('pseudocode-tools.html').match(/<textarea id="code-trace-src"[^>]*>([\s\S]*?)<\/textarea>/)[1];
+  assert.equal(trace,lesson);
+  assert(read('9618-pseudocode.html').includes('CALL ShowDouble(6)'));
+  for(const filename of ['student-worksheet.pdf','teacher-guide.pdf']){
+    assert(read('classroom.html').includes('href="/'+filename+'"'));
+    assert(read(filename).startsWith('%PDF-'));
+  }
 });
 test('assets, verification token and a real error document are in the deployment output',()=>{
   for(const f of ['app.js','app.css','og.png']) assert(fs.statSync(path.join(root,'dist',f)).size>0);

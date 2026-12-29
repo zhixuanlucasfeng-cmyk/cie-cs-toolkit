@@ -131,6 +131,12 @@
       ]
     },
     {
+      "source": "/(student-worksheet|teacher-guide).pdf",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, follow" }
+      ]
+    },
+    {
       "source": "/feedback-inbox",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },

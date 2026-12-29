@@ -13,10 +13,15 @@ export async function POST(request) {
   let visit;
   try { visit = JSON.parse(body); } catch { return reply(400); }
   const today = new Date(Date.now() + 4 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  if (visit?.day !== today || !['new', 'returning'].includes(visit.kind)) return reply(400);
+  if (visit?.day !== today) return reply(400);
+  const fields = Object.keys(visit).length;
+  const isVisit = ['new', 'returning'].includes(visit.kind) && fields === 2;
+  const isAction = ['run', 'fix', 'solve'].includes(visit.kind) &&
+    typeof visit.first === 'boolean' && fields === 3;
+  if (!isVisit && !isAction) return reply(400);
 
   try {
-    await recordVisit(countFile(today), visit.kind);
+    await recordVisit(countFile(today), visit.kind, visit.first);
     return reply(204);
   } catch (error) {
     console.error('Could not write daily visit counts:', error.name);

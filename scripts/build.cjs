@@ -31,7 +31,7 @@ for (const [view, page] of Object.entries(pages)) {
       `<script id="seo-structured-data" type="application/ld+json">${JSON.stringify({
         '@context':'https://schema.org','@type':page.teaches ? 'LearningResource' : 'WebPage',
         name:page.title,description:page.description,url:origin+page.path,inLanguage:'en',
-        ...(page.teaches ? {isAccessibleForFree:true,learningResourceType:'Interactive tool',teaches:page.teaches} : {})
+        ...(page.teaches ? {isAccessibleForFree:true,learningResourceType:page.resourceType || 'Interactive tool',teaches:page.teaches} : {})
       }).replaceAll('<','\\u003c')}</script>`)
     .replace(`class="view" id="view-${view}"`, `class="view is-active" id="view-${view}"`);
   html = html.replace('<div role="list" aria-labelledby="rail-nav-label" id="rail-nav"></div>',
@@ -43,5 +43,8 @@ for (const [view, page] of Object.entries(pages)) {
 fs.writeFileSync(path.join(out, 'sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
   Object.values(pages).filter(p=>p.index).map(p=>`  <url><loc>${origin+p.path}</loc></url>`).join('\n')+'\n</urlset>\n');
 for (const name of ['robots.txt','og.png','og.svg','favicon.ico','assembly.js','feedback-inbox.html']) fs.copyFileSync(path.join(root,name),path.join(out,name));
+for (const name of ['student-worksheet.pdf','teacher-guide.pdf']) {
+  fs.copyFileSync(path.join(root,'output','pdf','DryRunCS-'+name),path.join(out,name));
+}
 fs.writeFileSync(path.join(out,'404.html'), `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#15181d"><title>Page not found | DryRun</title><meta name="robots" content="noindex, follow"><link rel="stylesheet" href="/app.css"></head><body><main style="padding:clamp(16px, 6vw, 48px);max-width:70ch;margin:auto"><h1>Page not found</h1><p>This address does not match a DryRun page.</p><p><a href="/">Open the Cambridge pseudocode editor</a> or <a href="/pseudocode-tools">explore trace tables and flowcharts</a>.</p></main></body></html>`);
 console.log(`Built ${Object.keys(pages).length} pages; sitemap contains ${Object.values(pages).filter(p=>p.index).length} public URLs.`);

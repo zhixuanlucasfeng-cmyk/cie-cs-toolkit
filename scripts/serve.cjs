@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const config = require('../vercel.json');
 const root = path.resolve(__dirname, '../dist');
-const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.xml':'application/xml; charset=utf-8','.txt':'text/plain; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
+const mime = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.xml':'application/xml; charset=utf-8','.txt':'text/plain; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.pdf':'application/pdf'};
 http.createServer((req,res) => {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.pathname;
@@ -20,5 +20,6 @@ http.createServer((req,res) => {
   // Apply the production site-wide headers (CSP included) so tests run under them.
   for (const h of config.headers.filter(h=>h.source==="/:path*"&&!h.has)) for (const {key,value} of h.headers) headers[key]=value;
   if (url.searchParams.has('selftest') || /^\/(settings|progress|practice|onboarding)$/.test(pathname)) headers['X-Robots-Tag']='noindex, follow';
+  if (pathname.endsWith('.pdf')) headers['X-Robots-Tag']='noindex, follow';
   res.writeHead(found ? 200 : 404,headers); fs.createReadStream(selected).pipe(res);
 }).listen(4173,'127.0.0.1',()=>console.log('DryRun preview: http://127.0.0.1:4173'));

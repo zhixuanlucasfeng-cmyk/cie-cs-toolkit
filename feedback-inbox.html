@@ -20,6 +20,11 @@
     article { padding:22px 0; border-bottom:1px solid var(--border); }
     article p, pre { white-space:pre-wrap; overflow-wrap:anywhere; margin:12px 0 0; }
     article p { font:16px/1.55 var(--font-ui); color:var(--text-primary); }
+    #activity { padding:16px 0; border-bottom:1px solid var(--border); }
+    #activity p { color:var(--text-secondary); font-size:13px; line-height:1.55; margin:8px 0; }
+    #activity table { width:100%; font-variant-numeric:tabular-nums; }
+    #activity th, #activity td { text-align:right; padding:7px; white-space:nowrap; }
+    #activity tr > :first-child { text-align:left; }
     code { margin-left:auto; }
     details { margin-top:12px; }
     summary { cursor:pointer; color:var(--accent); font-size:14px; }
@@ -31,6 +36,7 @@
     <header>
       <div><span class="brand-name">DryRun</span><h1>Feedback inbox</h1></div>
       <div id="tools" hidden>
+        <button class="btn" id="show-activity" aria-controls="activity" aria-expanded="false">Learning counts</button>
         <button class="btn" id="refresh">Refresh</button>
         <button class="btn ghost" id="lock">Lock</button>
       </div>
@@ -41,14 +47,59 @@
       <button class="btn primary">Open inbox</button>
     </form>
     <p id="status" role="status">Private to the site owner. Lock the inbox when you finish.</p>
+    <section id="activity" hidden aria-labelledby="activity-title">
+      <h2 id="activity-title">Learning counts</h2>
+      <p>Opted-in browsers only · Dubai time (UTC+4) · Today is still in progress.</p>
+      <p id="activity-status" role="status"></p>
+      <div class="scroll-x" tabindex="0" role="region" aria-label="Daily counts">
+        <table>
+          <thead><tr><th>Day</th><th>Runs</th><th>After edit</th><th>Solved</th><th>Run browsers</th><th>Solve browsers</th><th>New</th><th>Returning</th></tr></thead>
+          <tbody id="daily-counts"></tbody>
+        </table>
+      </div>
+      <p>After edit counts successful runs after an error and a code change in the same file. These are part of Runs. Solved counts the first correct answer per practice question per session without revealing the solution.</p>
+      <p>Browsers count once per activity per day. Visit and learning counts have separate consent. Zero means no events recorded. Learning counts started partway through 29 Dec 2026. Earlier days show a dash.</p>
+      <p>New and Return use a separate visit preference. A zero means no count was recorded. It cannot tell you how many students used the site.</p>
+    </section>
     <section aria-label="Reports" id="reports"></section>
     <button class="btn" id="older" hidden>Load older feedback</button>
   </main>
   <script>
     const $ = id => document.getElementById(id);
     const categories = {bug:'Something broke', result:'Unexpected result', feature:'Feature request', other:'Other feedback'};
-    let key = '', next = null, request;
+    let key = '', next = null, request, countsRequest;
+    function hideCounts() {
+      countsRequest?.abort();
+      $('daily-counts').replaceChildren();
+      $('activity').hidden = true;
+      $('show-activity').setAttribute('aria-expanded','false');
+    }
+    async function showCounts() {
+      hideCounts();
+      const controller = countsRequest = new AbortController();
+      $('activity').hidden = false;
+      $('show-activity').setAttribute('aria-expanded','true');
+      $('activity-status').textContent = 'Loading…';
+      try {
+        const response = await fetch('/api/feedback?activity=week', {
+          headers:{Authorization:'Bearer ' + key}, cache:'no-store', redirect:'error', signal:controller.signal
+        });
+        if (!response.ok) throw new Error();
+        const {days} = await response.json();
+        if (controller.signal.aborted) return;
+        for (const day of days) {
+          const row = $('daily-counts').insertRow();
+          for (const name of ['day','runs','fixes','solved','runBrowsers','practiceBrowsers','new','returning']) {
+            row.insertCell().textContent = day[name] ?? '—';
+          }
+        }
+        $('activity-status').textContent = '';
+      } catch {
+        if (!controller.signal.aborted) $('activity-status').textContent = 'Counts unavailable. Try Refresh.';
+      }
+    }
     function lock() {
+      hideCounts();
       request?.abort();
       key = '';
       next = null;
@@ -117,7 +168,8 @@
       key = $('key').value.trim();
       load();
     };
-    $('refresh').onclick = () => load();
+    $('show-activity').onclick = () => $('activity').hidden ? showCounts() : hideCounts();
+    $('refresh').onclick = () => { load(); if (!$('activity').hidden) showCounts(); };
     $('older').onclick = () => load(next);
     $('lock').onclick = () => { lock(); $('key').focus(); };
     window.addEventListener('pagehide', lock);
